@@ -1,0 +1,172 @@
+"""
+Configuration for the training log analysis program.
+
+Holds: the Google Sheet data-source URLs, local cache paths, and constants
+describing the training program itself (session-type taxonomy, volume
+guidelines, block calendar, thresholds for shin/readiness rules, etc.)
+pulled from sprint_program.md / block_a_plan.md.
+
+Edit this file when: the Sheet URLs change, new session-type codes are
+added to the program, or block date ranges need updating.
+"""
+
+from pathlib import Path
+
+# Project root (this file lives in src/) -- CSV caches and generated outputs
+# live under it, alongside src/, docs/, etc.
+BASE_DIR = Path(__file__).resolve().parent.parent
+OUTPUT_DIR = BASE_DIR / "output"
+FIGURES_DIR = OUTPUT_DIR / "figures"
+DATA_DIR = BASE_DIR / "data"
+
+# Google Sheet "publish to web" CSV export URLs, one per tab (see docs/url_list.md).
+# The Sheet is the source of truth for logging; these CSVs are a local
+# cache/offline fallback, refreshed automatically after each successful fetch.
+SHEET_URLS = {
+    "sessions": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSQItkIZfjc0wANNAZDVthUeuI691TDKLT_LXQ76m87hnYDrERb07ZSI-QrY61RwFrW623v8gxWCCG7/pub?gid=0&single=true&output=csv",
+    "sprint_reps": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSQItkIZfjc0wANNAZDVthUeuI691TDKLT_LXQ76m87hnYDrERb07ZSI-QrY61RwFrW623v8gxWCCG7/pub?gid=1071607062&single=true&output=csv",
+    "strength_sets": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSQItkIZfjc0wANNAZDVthUeuI691TDKLT_LXQ76m87hnYDrERb07ZSI-QrY61RwFrW623v8gxWCCG7/pub?gid=1221979307&single=true&output=csv",
+    "bike_sessions": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSQItkIZfjc0wANNAZDVthUeuI691TDKLT_LXQ76m87hnYDrERb07ZSI-QrY61RwFrW623v8gxWCCG7/pub?gid=1528795842&single=true&output=csv",
+    "kpi_tests": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSQItkIZfjc0wANNAZDVthUeuI691TDKLT_LXQ76m87hnYDrERb07ZSI-QrY61RwFrW623v8gxWCCG7/pub?gid=1740171573&single=true&output=csv",
+    "daily_log": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSQItkIZfjc0wANNAZDVthUeuI691TDKLT_LXQ76m87hnYDrERb07ZSI-QrY61RwFrW623v8gxWCCG7/pub?gid=1254810421&single=true&output=csv",
+    "exercises": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSQItkIZfjc0wANNAZDVthUeuI691TDKLT_LXQ76m87hnYDrERb07ZSI-QrY61RwFrW623v8gxWCCG7/pub?gid=1549232970&single=true&output=csv",
+    "weekly_review": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSQItkIZfjc0wANNAZDVthUeuI691TDKLT_LXQ76m87hnYDrERb07ZSI-QrY61RwFrW623v8gxWCCG7/pub?gid=1671952940&single=true&output=csv",
+}
+
+# Local cache CSV per table -- used when offline or when a fetch fails, and
+# overwritten with fresh data after every successful live fetch.
+LOCAL_CACHE = {name: DATA_DIR / f"{name}.csv" for name in SHEET_URLS}
+
+# --- Program structure (from sprint_program.md / block_a_plan.md) ------
+
+# Sprint/speed session-type codes that carry the 150-250 m high-intensity
+# volume guideline (Section 4). Tempo, bike and gym sessions are excluded --
+# they have their own volume regimes.
+SPEED_SESSION_TYPES = {
+    "ACC-1",
+    "ACC-H",
+    "ACC-S",
+    "MV-1",
+    "MV-W",
+    "MV-2",
+    "SE-1",
+    "SE-2",
+    "SPE-1",
+    "SPE-2",
+}
+
+SPRINT_VOLUME_RANGE_M = (
+    150,
+    250,
+)  # Section 4: total high-intensity distance per session
+
+# Weekly template (Section 3), by session_type rather than weekday -- real
+# sessions shift days for logistics/illness/prioritization, and the same
+# type code can satisfy more than one slot (e.g. ACC-H covers either the
+# Monday speed day or a Friday speed-endurance substitute), so a fixed
+# weekday->slot mapping produced false "missing" flags. Adherence instead
+# checks that each category below appears at least once per week.
+WEEKLY_TEMPLATE_CATEGORIES = {
+    "speed_primary": {"ACC-1", "ACC-H", "ACC-S", "MV-1", "MV-2", "MV-W"},
+    "speed_secondary": {"SE-1", "SE-2", "SPE-1", "SPE-2", "TEMPO", "BIKE-P", "BIKE-SE"},
+    "gym_heavy": {"GYM-H"},
+    "gym_explosive": {"GYM-E"},
+    "easy_aerobic": {"BIKE-Z"},
+}
+
+# Approximate block calendar (Section 2). Rough date ranges used only for
+# chart shading / fallback block inference -- the `block` column logged per
+# session (sessions.csv) is always the authoritative source when present.
+BLOCK_CALENDAR = [
+    ("INTRO", "2026-07-13", "2026-07-26"),
+    ("A", "2026-07-27", "2026-09-13"),
+    ("B", "2026-09-14", "2026-11-01"),
+    ("C", "2026-11-02", "2026-12-20"),
+    ("WINTER", "2026-12-21", "2027-03-15"),
+    ("A2", "2027-03-16", "2027-04-30"),
+    ("B2", "2027-05-01", "2027-05-31"),
+    ("C2", "2027-06-01", "2027-06-30"),
+    ("TIME_TRIALS", "2027-07-01", "2027-07-21"),
+]
+
+# Readiness check (Section 7): convert a HIGH day to LOW if today's SLJ is
+# this fraction below the rolling 2-week best.
+READINESS_DROP_THRESHOLD = 0.06  # 6%, midpoint of the program's 5-7% guideline
+READINESS_ROLLING_DAYS = 14
+
+# Shin traffic light (Section 6): consecutive fully-green weeks needed before
+# spike usage can increase to 2x/week.
+GREEN_STREAK_FOR_SPIKES = 4
+
+# Within-session sprint fatigue cutoff (Section 1, principle 1): stop the
+# session if speed drops more than this fraction from the best rep.
+SESSION_FATIGUE_DROPOFF = 0.05  # 5%
+
+# ACWR / monotony rolling windows (days)
+ACUTE_WINDOW_DAYS = 7
+CHRONIC_WINDOW_DAYS = 28
+
+# Exercises where the lifter's own bodyweight moves through the rep in
+# addition to any external load (unlike squat/deadlift/bench, where 1RM
+# convention tracks bar weight only). e1RM for these adds bodyweight to
+# load_kg before applying the RIR formula, then subtracts it back out so
+# the reported number stays in "added weight for a 1-rep max" units.
+BODYWEIGHT_LOADED_EXERCISES = {"weighted_pullup", "weighted_stepup"}
+
+# Lifts tracked as a multiple of bodyweight (xBW = e1RM / bodyweight, or
+# (e1RM + bodyweight) / bodyweight for BODYWEIGHT_LOADED_EXERCISES) -- the
+# ones where relative strength is the meaningful number, as opposed to
+# accessory/unilateral work.
+MAIN_LIFTS = {"back_squat", "bench_press", "trap_bar_deadlift", "weighted_pullup"}
+
+# Long-term e1RM targets (kg), all on the same target date -- edit values or
+# the date here as goals evolve. weighted_pullup's target is in the same
+# added-weight-only units as its e1rm column (see add_e1rm_column), not
+# total load. Progress tracking: metrics.strength_target_progress().
+STRENGTH_TARGETS = {
+    "back_squat": 180.0,
+    "box_squat": 220.0,
+    "trap_bar_deadlift": 220.0,
+    "bench_press": 140.0,
+    "weighted_pullup": 60.0,
+}
+STRENGTH_TARGET_DATE = "2027-12-31"
+
+# Fallback bodyweight (kg) for the above when daily_log.bodyweight_kg has no
+# value logged yet near a given date. Logged values always take priority
+# (matched to the nearest date) once bodyweight starts being recorded.
+DEFAULT_BODYWEIGHT_KG = 76.0
+
+# --- Bodyweight goal -----------------------------------------------------
+
+# Target loss rate (midpoint of the 250-300 g/week goal). The target
+# trajectory is rate-driven from the first logged bodyweight, not pinned to
+# hit an exact total -- at this rate from mid-July it comfortably clears the
+# "4-5kg by end of year" goal, so the rate is treated as the authoritative
+# number and the total/date as a rough expectation, not a hard constraint.
+BODYWEIGHT_TARGET_KG_PER_WEEK = 0.275
+BODYWEIGHT_GOAL_DATE = "2026-12-31"
+
+# --- Sleep -----------------------------------------------------------------
+
+SLEEP_GOAL_HOURS = 7.5
+# Flag an individual night this far below goal (e.g. 6h or less).
+SLEEP_SINGLE_NIGHT_DEFICIT_H = 1.5
+# Rolling window (days) for accumulated sleep debt (vs. one bad night).
+SLEEP_DEBT_WINDOW_DAYS = 4
+# Flag accumulated debt over that window above this many hours.
+SLEEP_DEBT_THRESHOLD_H = 4.0
+
+# --- Recovery (RHR / HRV / Garmin sleep score) ---------------------------
+
+# Y-axis padding for the recovery charts -- keeps each panel zoomed to a
+# sensible band around the logged range rather than an autoscaled range
+# that exaggerates day-to-day noise. Sleep score is hard-clipped to its
+# defined 0-100 scale; RHR/HRV are clipped at 0 (can't go negative) with no
+# upper ceiling, since a spike (illness, hard training) shouldn't get
+# clipped out of view.
+RHR_CHART_PAD_BPM = 6
+HRV_CHART_PAD_MS = 10
+SLEEP_SCORE_CHART_PAD = 6
+SLEEP_SCORE_MIN = 0
+SLEEP_SCORE_MAX = 100

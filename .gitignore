@@ -1,0 +1,19 @@
+# Local CSV cache -- regenerated automatically from the live Google Sheet on
+# every successful fetch (see src/data.py); nothing here is source of truth.
+data/*.csv
+
+# Generated report/chart output (src/main.py, src/plotting.py)
+output/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Node (apps_script/ type definitions only, not part of the app)
+node_modules/
+
+# Personal/machine-local tool config, not shared project settings
+.claude/settings.local.json

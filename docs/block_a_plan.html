@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>block_a_plan.md</title>
+<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+<style>
+/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+body {
+	font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
+	font-size: var(--vscode-markdown-font-size, 14px);
+	padding: 0 26px;
+	line-height: var(--vscode-markdown-line-height, 22px);
+	word-wrap: break-word;
+}
+
+#code-csp-warning {
+	position: fixed;
+	top: 0;
+	right: 0;
+	color: white;
+	margin: 16px;
+	text-align: center;
+	font-size: 12px;
+	font-family: sans-serif;
+	background-color:#444444;
+	cursor: pointer;
+	padding: 6px;
+	box-shadow: 1px 1px 1px rgba(0,0,0,.25);
+}
+
+#code-csp-warning:hover {
+	text-decoration: none;
+	background-color:#007acc;
+	box-shadow: 2px 2px 2px rgba(0,0,0,.25);
+}
+
+body.scrollBeyondLastLine {
+	margin-bottom: calc(100vh - 22px);
+}
+
+body.showEditorSelection .code-line {
+	position: relative;
+}
+
+body.showEditorSelection .code-active-line:before,
+body.showEditorSelection .code-line:hover:before {
+	content: "";
+	display: block;
+	position: absolute;
+	top: 0;
+	left: -12px;
+	height: 100%;
+}
+
+body.showEditorSelection li.code-active-line:before,
+body.showEditorSelection li.code-line:hover:before {
+	left: -30px;
+}
+
+.vscode-light.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.15);
+}
+
+.vscode-light.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.40);
+}
+
+.vscode-light.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-dark.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.4);
+}
+
+.vscode-dark.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.60);
+}
+
+.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-high-contrast.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 160, 0, 0.7);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 160, 0, 1);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+img {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+a {
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+a:focus,
+input:focus,
+select:focus,
+textarea:focus {
+	outline: 1px solid -webkit-focus-ring-color;
+	outline-offset: -1px;
+}
+
+hr {
+	border: 0;
+	height: 2px;
+	border-bottom: 2px solid;
+}
+
+h1 {
+	padding-bottom: 0.3em;
+	line-height: 1.2;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+}
+
+h1, h2, h3 {
+	font-weight: normal;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+table > thead > tr > th {
+	text-align: left;
+	border-bottom: 1px solid;
+}
+
+table > thead > tr > th,
+table > thead > tr > td,
+table > tbody > tr > th,
+table > tbody > tr > td {
+	padding: 5px 10px;
+}
+
+table > tbody > tr + tr > td {
+	border-top: 1px solid;
+}
+
+blockquote {
+	margin: 0 7px 0 5px;
+	padding: 0 16px 0 10px;
+	border-left-width: 5px;
+	border-left-style: solid;
+}
+
+code {
+	font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
+	font-size: 1em;
+	line-height: 1.357em;
+}
+
+body.wordWrap pre {
+	white-space: pre-wrap;
+}
+
+pre:not(.hljs),
+pre.hljs code > div {
+	padding: 16px;
+	border-radius: 3px;
+	overflow: auto;
+}
+
+pre code {
+	color: var(--vscode-editor-foreground);
+	tab-size: 4;
+}
+
+/** Theming */
+
+.vscode-light pre {
+	background-color: rgba(220, 220, 220, 0.4);
+}
+
+.vscode-dark pre {
+	background-color: rgba(10, 10, 10, 0.4);
+}
+
+.vscode-high-contrast pre {
+	background-color: rgb(0, 0, 0);
+}
+
+.vscode-high-contrast h1 {
+	border-color: rgb(0, 0, 0);
+}
+
+.vscode-light table > thead > tr > th {
+	border-color: rgba(0, 0, 0, 0.69);
+}
+
+.vscode-dark table > thead > tr > th {
+	border-color: rgba(255, 255, 255, 0.69);
+}
+
+.vscode-light h1,
+.vscode-light hr,
+.vscode-light table > tbody > tr + tr > td {
+	border-color: rgba(0, 0, 0, 0.18);
+}
+
+.vscode-dark h1,
+.vscode-dark hr,
+.vscode-dark table > tbody > tr + tr > td {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+</style>
+
+<style>
+/* Tomorrow Theme */
+/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+/* Tomorrow Comment */
+.hljs-comment,
+.hljs-quote {
+	color: #8e908c;
+}
+
+/* Tomorrow Red */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #c82829;
+}
+
+/* Tomorrow Orange */
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #f5871f;
+}
+
+/* Tomorrow Yellow */
+.hljs-attribute {
+	color: #eab700;
+}
+
+/* Tomorrow Green */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #718c00;
+}
+
+/* Tomorrow Blue */
+.hljs-title,
+.hljs-section {
+	color: #4271ae;
+}
+
+/* Tomorrow Purple */
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #8959a8;
+}
+
+.hljs {
+	display: block;
+	overflow-x: auto;
+	color: #4d4d4c;
+	padding: 0.5em;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
+}
+</style>
+
+<style>
+/*
+ * Markdown PDF CSS
+ */
+
+ body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
+	padding: 0 12px;
+}
+
+pre {
+	background-color: #f8f8f8;
+	border: 1px solid #cccccc;
+	border-radius: 3px;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+pre:not(.hljs) {
+	padding: 23px;
+	line-height: 19px;
+}
+
+blockquote {
+	background: rgba(127, 127, 127, 0.1);
+	border-color: rgba(0, 122, 204, 0.5);
+}
+
+.emoji {
+	height: 1.4em;
+}
+
+code {
+	font-size: 14px;
+	line-height: 19px;
+}
+
+/* for inline code */
+:not(pre):not(.hljs) > code {
+	color: #C9AE75; /* Change the old color so it seems less like an error */
+	font-size: inherit;
+}
+
+/* Page Break : use <div class="page"/> or <div class="page"></div> to insert page break
+-------------------------------------------------------- */
+.page {
+	page-break-after: always;
+}
+
+</style>
+
+<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+          ? 'dark'
+          : 'default'
+    });
+  </script>
+<h1 id="block-a--detailed-plan-weeks-39-acceleration-focus">Block A — Detailed Plan (Weeks 3–9, Acceleration Focus)</h1>
+<p><em>Companion to the main Sprint Development Program. Covers weight-room loads, plyo/jump progressions, bike protocols, and sprint volume guidelines for the 7 weeks of Block A.</em></p>
+<h2 id="how-to-use-this-document">How to use this document</h2>
+<ul>
+<li><strong>Gym loads are reference starting points, not commandments.</strong> Your top-end numbers are down a bit from peak (bench 120, ATG squat 140, deadlift 180, strict press 70, 20–22 strict pull-ups), so treat every %1RM below as a first guess. <strong>RPE and bar speed decide the real number.</strong> If a prescribed weight moves fast and RPE reads 2 points lower than planned, add weight. If the bar visibly slows before the set's over, that's the stop signal regardless of reps remaining — this block is about staying fast under load, not grinding.</li>
+<li><strong>Sprint work stays feel/RPE-led as you asked</strong> — the distances and rep counts below are sensible defaults, not a script. Bail on a session (fewer reps, shorter distance) any time speed or shin status say so.</li>
+<li><strong>No spikes in Block A.</strong> Trainers throughout — this whole block is about building the pattern back cleanly before spikes become worth the extra loading.</li>
+<li><strong>Total sprint volume stays inside the master program's 150–250 m per session ceiling</strong> (Section 4 of the main doc) — that's already baked into the tables below.</li>
+</ul>
+<hr>
+<h2 id="1-block-a-at-a-glance">1. Block A at a glance</h2>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Overall wk</th>
+<th>Theme</th>
+<th>S3 main lift %</th>
+<th>Sprint emphasis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>3</td>
+<td>Reintroduce load</td>
+<td>~75%</td>
+<td>20 m starts</td>
+</tr>
+<tr>
+<td>2</td>
+<td>4</td>
+<td>Build</td>
+<td>~78%</td>
+<td>20–30 m, sled intro</td>
+</tr>
+<tr>
+<td>3</td>
+<td>5</td>
+<td>Peak (pre-deload)</td>
+<td>~82%</td>
+<td>30 m, best quality</td>
+</tr>
+<tr>
+<td>4</td>
+<td>6</td>
+<td><strong>Deload + test</strong></td>
+<td>~65%</td>
+<td>Light hill only</td>
+</tr>
+<tr>
+<td>5</td>
+<td>7</td>
+<td>Resume, above wk3</td>
+<td>~80%</td>
+<td>30 m, sled</td>
+</tr>
+<tr>
+<td>6</td>
+<td>8</td>
+<td>Build</td>
+<td>~85%</td>
+<td>30–35 m, bridge longer</td>
+</tr>
+<tr>
+<td>7</td>
+<td>9</td>
+<td>Peak (block close)</td>
+<td>~88%</td>
+<td>35–40 m, best quality</td>
+</tr>
+</tbody>
+</table>
+<p>Week 10 (start of Block B) opens with its own fresh test/deload — so Block A doesn't need a second internal deload; week 7 stays a full loading week.</p>
+<hr>
+<h2 id="2-sprint-sessions-s1-mon-s4-fri">2. Sprint sessions (S1 Mon, S4 Fri)</h2>
+<p>All sessions open with the full drill warm-up from Section 4 of the main doc. Rest: ~1 min per 10 m sprinted, full recovery between reps — this is the one place in the week where you're never rushing.</p>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>S1 (Mon)</th>
+<th>S4 (Fri)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>ACC-1: 6×20 m, standing + 3-point starts mixed</td>
+<td>ACC-H: 6×30 m hill (moderate section) @ RPE 8</td>
+</tr>
+<tr>
+<td>2</td>
+<td>ACC-1: 6–8×20–30 m, add push-up starts</td>
+<td>ACC-S: 5×15 m heavy sled march + 4×20 m light sled + 3×20 m free</td>
+</tr>
+<tr>
+<td>3</td>
+<td>ACC-1: 8×30 m, full intent</td>
+<td>ACC-H: 8×30 m hill, best quality so far</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>KPI TEST</strong> (see Section 6) — no separate S4 volume; treat Fri as easy grass strides only if you want to move, otherwise rest</td>
+<td></td>
+</tr>
+<tr>
+<td>5</td>
+<td>ACC-1: 8×30 m, mixed starts</td>
+<td>ACC-S: 4×20 m light sled + 4×20 m free</td>
+</tr>
+<tr>
+<td>6</td>
+<td>ACC-1: 6×35 m — first reps bridging toward Block B's longer accel work</td>
+<td>ACC-H: 6×40 m hill</td>
+</tr>
+<tr>
+<td>7</td>
+<td>ACC-1: 6×40 m, best quality of the block</td>
+<td>ACC-H 4×40 m + 2×20 m free track accel</td>
+</tr>
+</tbody>
+</table>
+<p>If a shin flag or logistics take away a session, sub per the traffic-light protocol (Section 6, main doc) — BIKE-P is the direct swap for any ACC session, hill/grass for any track session.</p>
+<h3 id="s1-gym-contrast-immediately-after-mondays-sprints-20-min">S1 gym contrast (immediately after Monday's sprints, ~20 min)</h3>
+<p>Short and sharp — the sprinting is the main event, this just reinforces it.</p>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Squat or trap bar DL</th>
+<th>Jump pairing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>3×3 @ ~70% (squat ~98 kg / DL ~126 kg)</td>
+<td>3×3 broad jump</td>
+</tr>
+<tr>
+<td>2</td>
+<td>3×3 @ ~72% (squat ~101 kg / DL ~130 kg)</td>
+<td>3×3 box jump</td>
+</tr>
+<tr>
+<td>3</td>
+<td>3×3 @ ~75% (squat ~105 kg / DL ~135 kg)</td>
+<td>3×3 broad jump</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Skip — testing day</td>
+<td>—</td>
+</tr>
+<tr>
+<td>5</td>
+<td>3×3 @ ~75%</td>
+<td>3×3 box jump</td>
+</tr>
+<tr>
+<td>6</td>
+<td>3×3 @ ~78% (squat ~109 kg / DL ~140 kg)</td>
+<td>3×3 broad jump</td>
+</tr>
+<tr>
+<td>7</td>
+<td>3×3 @ ~80% (squat ~112 kg / DL ~144 kg)</td>
+<td>3×3 box jump</td>
+</tr>
+</tbody>
+</table>
+<p>Whichever lift you didn't do Thursday, do here — keeps the week's main-lift exposure at 2× without doubling up the same pattern back-to-back.</p>
+<hr>
+<h2 id="3-s3--heavy-gym-thursday-6075-min">3. S3 — Heavy gym (Thursday, 60–75 min)</h2>
+<p>Main lift alternates trap bar deadlift / box or back squat week to week. %1RM anchors below use your stated 1RMs (squat 140 kg, deadlift 180 kg) — trap bar will likely let you move a bit more than the conventional-deadlift number suggests; calibrate up in week 1 if the prescribed weight feels easy at the stated RPE.</p>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Main lift</th>
+<th>Sets×Reps</th>
+<th>Squat ref.</th>
+<th>Trap bar/DL ref.</th>
+<th>RPE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Trap bar DL</td>
+<td>4×5</td>
+<td>—</td>
+<td>~135 kg</td>
+<td>7</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Box/back squat</td>
+<td>4×4</td>
+<td>~110 kg</td>
+<td>—</td>
+<td>7–8</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Trap bar DL</td>
+<td>4×3</td>
+<td>—</td>
+<td>~148 kg</td>
+<td>8</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Back squat (deload)</td>
+<td>3×3</td>
+<td>~90 kg</td>
+<td>—</td>
+<td>6</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Trap bar DL</td>
+<td>4×4</td>
+<td>—</td>
+<td>~144 kg</td>
+<td>7–8</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Box/back squat</td>
+<td>3×3</td>
+<td>~119 kg</td>
+<td>—</td>
+<td>8</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Trap bar DL</td>
+<td>3×2</td>
+<td>—</td>
+<td>~158 kg</td>
+<td>8</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Posterior chain accessory (B) — rotates for variety, 3 sets:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Exercise</th>
+<th>Sets×Reps</th>
+<th>Load guide</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Hip thrust</td>
+<td>3×8</td>
+<td>Start ~100–110 kg, adjust to RPE 7</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Nordic curl (band-assisted)</td>
+<td>3×5</td>
+<td>Heavy band, 3–4 s controlled eccentric</td>
+</tr>
+<tr>
+<td>3</td>
+<td>RDL</td>
+<td>3×8</td>
+<td>Start ~110–120 kg, RPE 7</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Hip thrust (deload)</td>
+<td>2×8</td>
+<td>Light, RPE 5–6</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Weighted step-up</td>
+<td>3×6–8/leg</td>
+<td>Knee-to-mid-thigh box, moderate DBs</td>
+</tr>
+<tr>
+<td>6</td>
+<td>RDL</td>
+<td>3×8</td>
+<td>Progress ~5 kg from wk3 if quality holds</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Nordic curl</td>
+<td>3×6</td>
+<td>Lighter band than wk2 or partial ROM</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Constant every week (C):</strong> calf/tib block — straight-leg calf raise 3×6–8, soleus iso holds 3×30–45 s, tibialis raises 3×15–20. Deload week: same movements, ~60% volume (2 sets instead of 3).</p>
+<p><strong>Upper maintenance (D), 3 sets, alternating weekly:</strong></p>
+<ul>
+<li>Odd weeks: Bench 3×6 @ ~70% (~84 kg) + weighted pull-up 3×5 @ +10–15 kg</li>
+<li>Even weeks: Strict press 3×6 @ ~70% (~49 kg) + row 3×8</li>
+</ul>
+<p>Given your pull-up numbers, bodyweight sets at low reps won't do much — add weight rather than chasing more reps.</p>
+<p><strong>Core (E):</strong> 2–3 sets Pallof press + side plank row every week, add band tension or hold time as it gets easy.</p>
+<hr>
+<h2 id="4-s5--explosive--bike-saturday-6090-min">4. S5 — Explosive + bike (Saturday, 60–90 min)</h2>
+<p>Building from today's session (75 cm box, ~2.60 m SLJ well below max).</p>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Jump progression</th>
+<th>Sets×Reps</th>
+<th>Trap bar jump squat</th>
+<th>Throws</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Box jump 75 cm</td>
+<td>4×3</td>
+<td>4×3 @ ~25% DL est. (~45 kg), max bar speed</td>
+<td>Rotational MB throw 3×5</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Box jump, add broad jump</td>
+<td>4×4 boxes + 3×4 broad</td>
+<td>4×3 @ ~45 kg</td>
+<td>Overhead MB throw 3×5</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Low hurdle hops (~30 cm)</td>
+<td>4×4</td>
+<td>4×3 @ ~50 kg</td>
+<td>Rotational 3×5</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Light box jumps only (deload)</td>
+<td>3×3 @ 75 cm</td>
+<td>3×3 light, speed-focus only</td>
+<td>Skip</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Hurdle hops (~35–40 cm)</td>
+<td>4×4</td>
+<td>4×3 @ ~50 kg</td>
+<td>Overhead 3×5</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Broad jump emphasis, chase a real number</td>
+<td>3×3 max-effort broad jump</td>
+<td>4×3 @ ~55 kg</td>
+<td>Rotational 3×5</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Hurdle hops + broad jump combo</td>
+<td>3×3 each</td>
+<td>3×3 @ ~55 kg</td>
+<td>Overhead 3×5</td>
+</tr>
+</tbody>
+</table>
+<p>Land quiet every rep — that's the ceiling on how hard you push height/distance, not fatigue.</p>
+<p><strong>Bike portion:</strong> 20–30 min Z1–Z2 easy spin after the jumps/throws, every week including deload (shorter, ~15 min). If a sprint session was missed that week, swap this slot for <strong>BIKE-P</strong> instead: 8–10×10–15 s max-effort starts vs heavy resistance, 2–3 min easy spin between.</p>
+<hr>
+<h2 id="5-s2--tuesday-easy-bike">5. S2 — Tuesday easy bike</h2>
+<p>40–50 min Z1–Z2, conversational pace, every week of the block including the deload week (deload version: 30 min). No structure needed here — its job is recovery and aerobic maintenance, not a stimulus.</p>
+<hr>
+<h2 id="6-week-4--deload--kpi-test">6. Week 4 — Deload + KPI test</h2>
+<p>Monday (fresh, standardized warm-up):</p>
+<ol>
+<li>3×30 m standing start</li>
+<li>2× flying 30 m (30 m build + 30 m timed zone)</li>
+<li>3× standing long jump</li>
+<li>3× CMJ</li>
+<li>Log bodyweight</li>
+</ol>
+<p>Log every value with timing method (video240) per Section 7 of the main doc. This is also your first real point of comparison against today's informal 2.60 m SLJ and 75 cm box jump.</p>
+<p>Rest of the week: Thu/Fri/Sat run at reduced volume per the tables above, intensity held, calf/tib block unchanged.</p>
+<hr>
+<h2 id="7-what-done-with-block-a-looks-like">7. What &quot;done with Block A&quot; looks like</h2>
+<p>By week 7 you should be moving noticeably better off the line than week 1 — cleaner starts, less hesitation, faster first 10 m even if total distances stayed short. The KPI numbers matter less here than the quality trend; Block B's max-velocity work is what the flying-30 test is really measuring, so don't be surprised if that number moves less than the 30 m standing start does this block.</p>
+
+</body>
+</html>
