@@ -170,3 +170,9 @@ HRV_CHART_PAD_MS = 10
 SLEEP_SCORE_CHART_PAD = 6
 SLEEP_SCORE_MIN = 0
 SLEEP_SCORE_MAX = 100
+
+# Garmin sleep score status bands, applied to the 7-day rolling average
+# (not single nights -- one bad night shouldn't flip the status).
+SLEEP_SCORE_TARGET = 85
+SLEEP_SCORE_WARNING_BELOW = 80
+SLEEP_SCORE_EXCELLENT_ABOVE = 88

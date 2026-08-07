@@ -551,6 +551,55 @@ def spike_eligibility(green_streak: int) -> dict:
     }
 
 
+_SHIN_TRAFFIC_LIGHT = {
+    0: (
+        "Green",
+        "Nothing to flag -- proceed as planned.",
+    ),
+    1: (
+        "Yellow",
+        (
+            "Awareness/tightness during or after, gone by next morning. Next sprint "
+            "session -> ACC-H (hill) or grass; tempo -> grass or BIKE-Z. No spikes this week."
+        ),
+    ),
+    2: (
+        "Amber",
+        (
+            "Noticeable during running, lingers hours. 5-7 days no flat-ground running "
+            "-- S1/S4 -> BIKE-P/BIKE-SE. Keep gym incl. full calf/tib block. Re-enter "
+            "via grass strides -> hills -> track accel -> maxV."
+        ),
+    ),
+    3: (
+        "Red",
+        (
+            "Pain that alters gait or persists next day. 10-14 days no impact (bike + "
+            "gym only), then the Amber re-entry ladder."
+        ),
+    ),
+}
+
+
+def shin_traffic_light(shin_series: pd.Series) -> dict:
+    """
+    Section 6's traffic-light protocol, applied to the most recently logged
+    shin score (from daily_shin_series). No score logged yet -> color
+    "unknown" rather than assuming green.
+    """
+    if shin_series.empty:
+        return {
+            "score": None,
+            "color": "unknown",
+            "date": None,
+            "note": "No shin score logged yet.",
+        }
+    date = shin_series.index[-1]
+    score = int(shin_series.iloc[-1])
+    color, note = _SHIN_TRAFFIC_LIGHT.get(score, ("unknown", ""))
+    return {"score": score, "color": color, "date": date, "note": note}
+
+
 def readiness_flags(daily_log_df: pd.DataFrame) -> pd.DataFrame:
     """
     Daily readiness check (Section 7): flag days where SLJ best is more than
@@ -855,6 +904,24 @@ def recovery_trend(daily_log_df: pd.DataFrame) -> pd.DataFrame:
     for col in metric_cols:
         df[f"{col}_7d_avg"] = df[col].rolling("7D", min_periods=1).mean()
     return df.reset_index()
+
+
+def sleep_score_status(value: Optional[float]) -> dict:
+    """
+    Classify a Garmin sleep score (meant for the 7-day rolling average, not
+    a single night -- one bad night shouldn't flip the status) against
+    config.SLEEP_SCORE_TARGET: below SLEEP_SCORE_WARNING_BELOW -> "warning",
+    above SLEEP_SCORE_EXCELLENT_ABOVE -> "excellent", otherwise "on target".
+    """
+    if value is None or pd.isna(value):
+        return {"value": None, "level": "unknown", "label": "no data"}
+    if value < config.SLEEP_SCORE_WARNING_BELOW:
+        level, label = "warning", "warning -- below target"
+    elif value > config.SLEEP_SCORE_EXCELLENT_ABOVE:
+        level, label = "excellent", "excellent"
+    else:
+        level, label = "ok", "on target"
+    return {"value": float(value), "level": level, "label": label}
 
 
 # --- Jumps -----------------------------------------------------------------

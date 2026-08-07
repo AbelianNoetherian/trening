@@ -11,6 +11,7 @@ import argparse
 
 import pandas as pd
 
+import block_a_plan
 import config
 import data
 import metrics
@@ -51,6 +52,7 @@ def build_context(tables: dict) -> dict:
     shin_series = metrics.daily_shin_series(tables["daily_log"], sessions_df)
     green_streak = metrics.green_streak_weeks(shin_series)
     shin_alert = metrics.spike_eligibility(green_streak)
+    shin_traffic_light = metrics.shin_traffic_light(shin_series)
     shin_fig = plotting.plot_shin_trend(shin_series)
 
     readiness_df = metrics.readiness_flags(tables["daily_log"])
@@ -70,6 +72,10 @@ def build_context(tables: dict) -> dict:
     # Recovery: RHR / HRV / Garmin sleep score
     recovery_df = metrics.recovery_trend(tables["daily_log"])
     recovery_fig = plotting.plot_recovery_trend(recovery_df)
+    sleep_score_7d = recovery_df["sleep_score_7d_avg"].dropna()
+    sleep_score_status = metrics.sleep_score_status(
+        sleep_score_7d.iloc[-1] if not sleep_score_7d.empty else None
+    )
 
     # Session execution score
     execution_score_df = metrics.execution_score_trend(sessions_df)
@@ -174,12 +180,42 @@ def build_context(tables: dict) -> dict:
             }
         )
 
+    # Today's Block A session plan (dashboard "Today" tab). Block A's real
+    # start (per sessions.csv's block column) is authoritative; config's
+    # BLOCK_CALENDAR is only the fallback for before any "A" session is logged.
+    today = pd.Timestamp.now().normalize()
+    block_a_start = next(
+        (start for name, start, _ in config.BLOCK_CALENDAR if name == "A"), None
+    )
+    e1rm_by_exercise = {s["exercise"]: s["latest_e1rm"] for s in strength_sections}
+    today_plan = block_a_plan.todays_plan(
+        sessions_df,
+        today,
+        fallback_start=block_a_start,
+        e1rm_by_exercise=e1rm_by_exercise,
+    )
+    today_plan["shin_traffic_light"] = shin_traffic_light
+    today_plan["readiness_flagged_today"] = readiness_flagged_today
+    today_plan["logged_today"] = sessions_df.loc[
+        sessions_df["date"] == today,
+        [
+            "session_type",
+            "duration_min",
+            "session_rpe",
+            "execution_score",
+            "substituted",
+            "notes",
+        ],
+    ].to_dict("records")
+
     return {
         "generated_at": pd.Timestamp.now(),
         "current_block": metrics.infer_block(pd.Timestamp.now()),
+        "today_plan": today_plan,
         "unknown_exercises": unknown_exercises,
         "stub_sessions_df": stub_sessions_df,
         "shin_alert": shin_alert,
+        "shin_traffic_light": shin_traffic_light,
         "shin_fig": shin_fig,
         "readiness_fig": readiness_fig,
         "readiness_flagged_today": readiness_flagged_today,
@@ -189,6 +225,7 @@ def build_context(tables: dict) -> dict:
         "sleep_fig": sleep_fig,
         "recovery_df": recovery_df,
         "recovery_fig": recovery_fig,
+        "sleep_score_status": sleep_score_status,
         "execution_score_df": execution_score_df,
         "execution_score_fig": execution_score_fig,
         "weekly_review_df": weekly_review_df,

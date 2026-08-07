@@ -15,6 +15,7 @@ Run: streamlit run src/dashboard.py
 import altair as alt
 import streamlit as st
 
+import block_a_plan
 import config
 import data
 import main
@@ -24,6 +25,7 @@ import report
 st.set_page_config(page_title="Training log", layout="wide")
 
 _CACHE_TTL_SECONDS = 24 * 60 * 60  # be polite to Google Sheets: fetch at most once/day
+_CONTEXT_CACHE_TTL_SECONDS = 60 * 60  # metrics/figures: recompute at most once/hour
 
 
 @st.cache_data(ttl=_CACHE_TTL_SECONDS, show_spinner="Fetching from Google Sheets...")
@@ -31,12 +33,68 @@ def _load_tables(offline: bool) -> dict:
     return data.load_all(offline=offline)
 
 
+@st.cache_data(ttl=_CONTEXT_CACHE_TTL_SECONDS, show_spinner="Computing metrics...")
+def _build_context(tables: dict) -> dict:
+    return main.build_context(tables)
+
+
 def _metric(label: str, value: str, delta: str | None = None) -> None:
     st.metric(label, value, delta=delta)
 
 
+def _render_today(ctx: dict) -> None:
+    plan = ctx.get("today_plan") or {}
+    if not plan.get("in_block_a"):
+        st.info(
+            "Today isn't inside Block A (per sessions.csv's logged block, or the "
+            "config fallback calendar if nothing's logged yet). The day-by-day plan "
+            "overview only covers Block A so far."
+        )
+        return
+
+    header = f"Block A -- Week {plan['week']} of {block_a_plan.N_WEEKS}"
+    if plan["is_deload"]:
+        header += " (deload + test)"
+    st.subheader(header)
+
+    tl = plan.get("shin_traffic_light") or {}
+    if tl.get("color") == "unknown":
+        st.caption(
+            "No shin score logged yet -- log one before training so the traffic "
+            "light can flag substitutions."
+        )
+    elif tl.get("color") and tl["color"] != "Green":
+        st.warning(
+            f"Shin: {tl['color']} (score {tl['score']}, logged {tl['date'].date()}). "
+            f"{tl['note']}"
+        )
+
+    if plan.get("readiness_flagged_today"):
+        st.warning(
+            "Readiness check flagged today as a LOW day (SLJ well below the rolling "
+            "2-week best) -- consider converting today's HIGH session to tempo/bike/skills."
+        )
+
+    slot = plan.get("slot")
+    if slot is None:
+        st.info("Rest day (Wed/Sun) -- walks fine.")
+    else:
+        session = plan["plan"]
+        st.markdown(f"### {plan['slot_name']}")
+        if session["session_types"]:
+            st.caption("Session type(s): " + ", ".join(session["session_types"]))
+        for label, detail in session["items"]:
+            st.markdown(f"**{label}:** {detail}")
+
+    logged = plan.get("logged_today") or []
+    if logged:
+        st.divider()
+        st.caption("Already logged today:")
+        st.dataframe(logged, hide_index=True)
+
+
 def _render_overview(ctx: dict) -> None:
-    cols = st.columns(4)
+    cols = st.columns(5)
     cols[0].metric("Block", ctx.get("current_block") or "unknown")
     cols[1].metric("Shin", ctx["shin_alert"]["note"])
 
@@ -56,6 +114,17 @@ def _render_overview(ctx: dict) -> None:
         )
     else:
         cols[3].metric("Bodyweight", "no data")
+
+    sleep_status = ctx.get("sleep_score_status") or {}
+    if sleep_status.get("value") is not None:
+        cols[4].metric(
+            "Sleep score (7d avg)",
+            f"{sleep_status['value']:.0f}",
+            sleep_status["label"],
+            delta_color="off",
+        )
+    else:
+        cols[4].metric("Sleep score (7d avg)", "no data")
 
     st.divider()
     st.markdown(report._section_alerts(ctx))
@@ -109,16 +178,44 @@ def _render_sleep(ctx: dict) -> None:
     sleep_df = ctx.get("sleep_df")
     if sleep_df is None or sleep_df.empty:
         st.info("No sleep logged yet.")
-        return
-    latest = sleep_df.iloc[-1]
-    _metric("Last logged night", f"{latest['sleep_h']:.1f} h")
-    st.caption(
-        f"Goal {config.SLEEP_GOAL_HOURS}h/night. Rolling "
-        f"{config.SLEEP_DEBT_WINDOW_DAYS}-day debt threshold: "
-        f"{config.SLEEP_DEBT_THRESHOLD_H}h."
+    else:
+        latest = sleep_df.iloc[-1]
+        _metric("Last logged night", f"{latest['sleep_h']:.1f} h")
+        st.caption(
+            f"Goal {config.SLEEP_GOAL_HOURS}h/night. Rolling "
+            f"{config.SLEEP_DEBT_WINDOW_DAYS}-day debt threshold: "
+            f"{config.SLEEP_DEBT_THRESHOLD_H}h."
+        )
+        st.bar_chart(sleep_df.set_index("date")["sleep_h"])
+        st.line_chart(sleep_df.set_index("date")["rolling_debt_h"])
+
+    st.divider()
+    st.subheader("Garmin sleep score")
+    recovery_df = ctx.get("recovery_df")
+    score_df = (
+        recovery_df.dropna(subset=["sleep_score_7d_avg"])
+        if recovery_df is not None and not recovery_df.empty
+        else None
     )
-    st.bar_chart(sleep_df.set_index("date")["sleep_h"])
-    st.line_chart(sleep_df.set_index("date")["rolling_debt_h"])
+    if score_df is None or score_df.empty:
+        st.info("No sleep score logged yet.")
+        return
+
+    status = ctx.get("sleep_score_status") or {}
+    _metric("7-day avg sleep score", f"{status['value']:.0f}")
+    caption = (
+        f"Target {config.SLEEP_SCORE_TARGET}. Warning below "
+        f"{config.SLEEP_SCORE_WARNING_BELOW}, excellent above "
+        f"{config.SLEEP_SCORE_EXCELLENT_ABOVE}."
+    )
+    if status.get("level") == "warning":
+        st.warning(f"{status['label']}. {caption}")
+    elif status.get("level") == "excellent":
+        st.success(f"{status['label']}. {caption}")
+    else:
+        st.caption(f"{status.get('label', 'on target')}. {caption}")
+
+    st.line_chart(score_df.set_index("date")["sleep_score_7d_avg"])
 
 
 def _render_recovery(ctx: dict) -> None:
@@ -308,19 +405,23 @@ def render() -> None:
     offline = st.sidebar.checkbox("Offline (local cache only)", value=False)
     if st.sidebar.button("Refresh from Sheets now"):
         _load_tables.clear()
+        _build_context.clear()
     st.sidebar.caption(
         "Sheet data is cached for 24h to avoid hammering Google Sheets on every "
-        "page load -- use the button above to force an immediate refresh."
+        "page load, and computed metrics/charts for 1h so navigating the "
+        "dashboard doesn't recompute them -- use the button above to force an "
+        "immediate refresh of both."
     )
 
     tables = _load_tables(offline)
-    ctx = main.build_context(tables)
+    ctx = _build_context(tables)
 
     st.title("Training log dashboard")
     st.caption(f"Generated {ctx['generated_at']:%Y-%m-%d %H:%M}")
 
     tabs = st.tabs(
         [
+            "Today",
             "Overview",
             "Bodyweight",
             "Sleep",
@@ -333,22 +434,24 @@ def render() -> None:
         ]
     )
     with tabs[0]:
-        _render_overview(ctx)
+        _render_today(ctx)
     with tabs[1]:
-        _render_bodyweight(ctx)
+        _render_overview(ctx)
     with tabs[2]:
-        _render_sleep(ctx)
+        _render_bodyweight(ctx)
     with tabs[3]:
-        _render_recovery(ctx)
+        _render_sleep(ctx)
     with tabs[4]:
-        _render_strength(ctx)
+        _render_recovery(ctx)
     with tabs[5]:
-        _render_jumps(ctx)
+        _render_strength(ctx)
     with tabs[6]:
-        _render_sprint(ctx)
+        _render_jumps(ctx)
     with tabs[7]:
-        _render_shin_load(ctx)
+        _render_sprint(ctx)
     with tabs[8]:
+        _render_shin_load(ctx)
+    with tabs[9]:
         _render_kpi(ctx)
 
 
