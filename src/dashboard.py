@@ -202,7 +202,11 @@ def _render_sleep(ctx: dict) -> None:
         return
 
     status = ctx.get("sleep_score_status") or {}
-    _metric("7-day avg sleep score", f"{status['value']:.0f}")
+    value = status.get("value")
+    if value is None:
+        st.info("No 7-day sleep-score average yet.")
+        return
+    _metric("7-day avg sleep score", f"{value:.0f}")
     caption = (
         f"Target {config.SLEEP_SCORE_TARGET}. Warning below "
         f"{config.SLEEP_SCORE_WARNING_BELOW}, excellent above "
