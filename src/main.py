@@ -44,6 +44,7 @@ def build_context(tables: dict) -> dict:
     sessions_df = _fill_bike_session_fields(tables["sessions"], tables["bike_sessions"])
     sprint_full = data.merge_with_sessions(tables["sprint_reps"], sessions_df)
     strength_full = data.merge_with_sessions(tables["strength_sets"], sessions_df)
+    bike_full = data.merge_with_sessions(tables["bike_sessions"], sessions_df)
 
     unknown_exercises = data.validate_exercise_names(tables)
     stub_sessions_df = metrics.flag_stub_sessions(sessions_df)
@@ -187,6 +188,15 @@ def build_context(tables: dict) -> dict:
     block_a_start = next(
         (start for name, start, _ in config.BLOCK_CALENDAR if name == "A"), None
     )
+    weekly_summary = metrics.weekly_summary(
+        sessions_df,
+        sprint_full,
+        bike_full,
+        strength_full,
+        tables["weekly_review"],
+        today,
+    )
+
     e1rm_by_exercise = {s["exercise"]: s["latest_e1rm"] for s in strength_sections}
     today_plan = block_a_plan.todays_plan(
         sessions_df,
@@ -212,6 +222,7 @@ def build_context(tables: dict) -> dict:
         "generated_at": pd.Timestamp.now(),
         "current_block": metrics.infer_block(pd.Timestamp.now()),
         "today_plan": today_plan,
+        "weekly_summary": weekly_summary,
         "unknown_exercises": unknown_exercises,
         "stub_sessions_df": stub_sessions_df,
         "shin_alert": shin_alert,

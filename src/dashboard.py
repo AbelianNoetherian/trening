@@ -42,6 +42,39 @@ def _metric(label: str, value: str, delta: str | None = None) -> None:
     st.metric(label, value, delta=delta)
 
 
+def _padded_line_chart(
+    df,
+    x: str,
+    y: str,
+    y_title: str,
+    pad: float | None = None,
+    floor: float | None = None,
+    ceiling: float | None = None,
+) -> None:
+    """
+    Line+point chart zoomed to the data's own range (padded), rather than
+    st.line_chart's default zero-anchored y-axis -- which flattens real
+    fluctuation into a near-straight line whenever the data sits well above
+    zero (e.g. e1RM in the 100s of kg, sleep score in the 80s). `pad`
+    defaults to 10% of the data's range (or a flat 1.0 for a single value).
+    """
+    values = df[y]
+    if pad is None:
+        valid = values.dropna()
+        span = (valid.max() - valid.min()) if not valid.empty else 0
+        pad = span * 0.1 if span > 0 else 1.0
+    y_min, y_max = metrics.axis_bounds(values, pad, floor, ceiling)
+    chart = (
+        alt.Chart(df)
+        .mark_line(point=True)
+        .encode(
+            x=alt.X(f"{x}:T", title=None),
+            y=alt.Y(f"{y}:Q", scale=alt.Scale(domain=[y_min, y_max]), title=y_title),
+        )
+    )
+    st.altair_chart(chart, width=800)
+
+
 def _render_today(ctx: dict) -> None:
     plan = ctx.get("today_plan") or {}
     if not plan.get("in_block_a"):
@@ -129,12 +162,68 @@ def _render_overview(ctx: dict) -> None:
     st.divider()
     st.markdown(report._section_alerts(ctx))
 
+    st.divider()
+    ws = ctx.get("weekly_summary") or {}
+    if ws:
+        st.subheader(f"This week ({ws['week_start']:%b %d} - {ws['week_end']:%b %d})")
+        row1 = st.columns(4)
+        row1[0].metric("Sessions logged", ws["n_sessions"])
+        row1[1].metric(
+            "Avg execution score",
+            f"{ws['avg_execution_score']:.1f}/3"
+            if ws["avg_execution_score"] is not None
+            else "no data",
+        )
+        row1[2].metric("Sprint distance", f"{ws['total_sprint_distance_m']:.0f} m")
+        row1[3].metric(
+            "Subjective score",
+            f"{ws['subjective_score']:.0f}/10"
+            if ws["subjective_score"] is not None
+            else "not logged yet",
+        )
+        row2 = st.columns(2)
+        row2[0].metric(
+            "Bike",
+            f"{ws['total_bike_distance_km']:.1f} km",
+            f"{ws['total_bike_duration_min']:.0f} min",
+            delta_color="off",
+        )
+        row2[1].metric("Total volume lifted", f"{ws['total_volume_kg']:.0f} kg")
+        if ws["volume_by_main_lift"]:
+            st.caption(
+                "By main lift: "
+                + ", ".join(
+                    f"{ex} {kg:.0f} kg" for ex, kg in ws["volume_by_main_lift"].items()
+                )
+            )
+
     weekly_review_df = ctx.get("weekly_review_df")
     if weekly_review_df is not None and not weekly_review_df.empty:
         st.divider()
         latest = weekly_review_df.iloc[-1]
         _metric("Latest weekly score", f"{latest['score']:.0f}/10")
-        st.bar_chart(weekly_review_df.set_index("week_start")["score"])
+        # Categorical (nominal) x-axis rather than temporal -- with only a
+        # handful of logged weeks, a real date axis spaces bars by actual
+        # elapsed time (days of near-empty axis between two logged weeks);
+        # a categorical axis packs the bars evenly regardless of the gap.
+        review = weekly_review_df.copy()
+        review["week_label"] = review["week_start"].dt.strftime("%b %d")
+        bar = (
+            alt.Chart(review)
+            .mark_bar()
+            .encode(
+                x=alt.X("week_label:N", sort=None, title=None),
+                y=alt.Y(
+                    "score:Q", scale=alt.Scale(domain=[0, 10]), title="score (0-10)"
+                ),
+            )
+        )
+        avg_line = (
+            alt.Chart(review)
+            .mark_line(point=True, color="darkorange")
+            .encode(x=alt.X("week_label:N", sort=None), y="score_4wk_avg:Q")
+        )
+        st.altair_chart(bar + avg_line, width=800)
 
 
 def _render_bodyweight(ctx: dict) -> None:
@@ -219,7 +308,15 @@ def _render_sleep(ctx: dict) -> None:
     else:
         st.caption(f"{status.get('label', 'on target')}. {caption}")
 
-    st.line_chart(score_df.set_index("date")["sleep_score_7d_avg"])
+    _padded_line_chart(
+        score_df,
+        "date",
+        "sleep_score_7d_avg",
+        "sleep score",
+        config.SLEEP_SCORE_CHART_PAD,
+        config.SLEEP_SCORE_MIN,
+        config.SLEEP_SCORE_MAX,
+    )
 
 
 def _render_recovery(ctx: dict) -> None:
@@ -330,14 +427,14 @@ def _render_strength(ctx: dict) -> None:
         if len(e1rm_df) > 1:
             delta = f"{e1rm_df['e1rm'].iloc[-1] - e1rm_df['e1rm'].iloc[-2]:+.1f} kg"
         _metric("Latest estimated 1RM", f"{entry['latest_e1rm']:.1f} kg", delta)
-        st.line_chart(e1rm_df.set_index("date")["e1rm"])
+        _padded_line_chart(e1rm_df, "date", "e1rm", "e1RM (kg)", floor=0)
     if entry.get("latest_xbw") is not None:
         xbw_df = entry["xbw_df"]
         delta = None
         if len(xbw_df) > 1:
             delta = f"{xbw_df['xbw'].iloc[-1] - xbw_df['xbw'].iloc[-2]:+.2f}x"
         _metric("Latest xBW", f"{entry['latest_xbw']:.2f}x bodyweight", delta)
-        st.line_chart(xbw_df.set_index("date")["xbw"])
+        _padded_line_chart(xbw_df, "date", "xbw", "e1RM / bodyweight", floor=0)
     if not entry["volume_df"].empty:
         st.caption("Weekly volume load (kg x reps)")
         st.bar_chart(entry["volume_df"].set_index("date")["volume"])
@@ -350,7 +447,9 @@ def _render_jumps(ctx: dict) -> None:
         return
     st.dataframe(ctx["jump_board"], hide_index=True)
     exercise = st.selectbox("Exercise", sorted(sections))
-    st.line_chart(sections[exercise]["trend_df"].set_index("date")["jump_m"])
+    _padded_line_chart(
+        sections[exercise]["trend_df"], "date", "jump_m", "distance/height (m)", floor=0
+    )
 
 
 def _render_sprint(ctx: dict) -> None:

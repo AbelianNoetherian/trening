@@ -45,12 +45,12 @@ const SPRINT_EXERCISES = [
   'wicket_run', 'tempo_100m', 'se_rep', 'spe_rep'
 ];
 const DRILL_EXERCISES = ['a_march', 'a_skip', 'ankle_dribble', 'calf_dribble', 'knee_dribble', 'wall_drill'];
-const JUMP_EXERCISES = ['box_jump', 'broad_jump', 'hurdle_hop', 'depth_drop', 'depth_jump', 'slj', 'cmj', 'trap_bar_jump_squat'];
+const JUMP_EXERCISES = ['box_jump', 'broad_jump', 'hurdle_hop', 'depth_drop', 'depth_jump', 'slj', 'cmj', 'trap_bar_jump_squat', 'jump_squat'];
 const STRENGTH_EXERCISES = [
   'trap_bar_deadlift', 'back_squat', 'box_squat', 'hip_thrust', 'rdl', 'nordic_curl', 'weighted_stepup',
   'calf_raise', 'soleus_iso_hold', 'tibialis_raise',
   'bench_press', 'weighted_pullup', 'strict_press', 'row',
-  'pallof_press', 'side_plank_row', 'rotational_mb_throw', 'overhead_mb_throw'
+  'pallof_press', 'side_plank_row', 'rotational_mb_throw', 'overhead_mb_throw', 'jump_squat'
 ];
 const KPI_TESTS = ['30m_standing', 'fly_30m', '150m_test', '300m_test', 'bodyweight'];
 

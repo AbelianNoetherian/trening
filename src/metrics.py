@@ -221,6 +221,12 @@ def volume_load(
     """
     Total volume load (load_kg * reps, summed) bucketed by date (weekly by
     default). If exercise is None, sums across all strength exercises.
+
+    For the default weekly freq, label="left"/closed="left" makes the bucket
+    Monday-Sunday and labels it with that Monday -- plain freq="W-MON" would
+    bucket Tuesday-Monday instead (pandas' "W-MON" anchors a week to *end* on
+    Monday, not start on it) and silently misalign this from the program's
+    Mon-Sun weekly template (sprint_program.md Section 3).
     """
     df = strength_full.copy()
     if exercise is not None:
@@ -230,7 +236,11 @@ def volume_load(
         return pd.DataFrame(columns=["date", "volume"])
     df["volume"] = df["load_kg"] * df["reps"]
     grouped = (
-        df.groupby(pd.Grouper(key="date", freq=freq))["volume"].sum().reset_index()
+        df.groupby(pd.Grouper(key="date", freq=freq, label="left", closed="left"))[
+            "volume"
+        ]
+        .sum()
+        .reset_index()
     )
     return grouped
 
@@ -476,9 +486,13 @@ def monotony_strain(daily_load: pd.Series) -> pd.DataFrame:
     """
     if daily_load.empty:
         return pd.DataFrame(columns=["week", "monotony", "strain"])
-    weekly_mean = daily_load.resample("W-MON").mean()
-    weekly_std = daily_load.resample("W-MON").std()
-    weekly_sum = daily_load.resample("W-MON").sum()
+    # label="left"/closed="left" makes the bucket Monday-Sunday, labeled by
+    # that Monday -- plain "W-MON" bucket Tuesday-Monday instead (pandas'
+    # "W-MON" anchors a week to *end* on Monday), misaligning this from the
+    # program's Mon-Sun weekly template.
+    weekly_mean = daily_load.resample("W-MON", label="left", closed="left").mean()
+    weekly_std = daily_load.resample("W-MON", label="left", closed="left").std()
+    weekly_sum = daily_load.resample("W-MON", label="left", closed="left").sum()
     monotony = weekly_mean / weekly_std.replace(0, np.nan)
     strain = monotony * weekly_sum
     return pd.DataFrame(
@@ -529,7 +543,9 @@ def green_streak_weeks(shin_series: pd.Series) -> int:
     """
     if shin_series.empty:
         return 0
-    weekly_worst = shin_series.resample("W-MON").max()
+    # label="left"/closed="left": Monday-Sunday buckets labeled by that
+    # Monday -- see monotony_strain's comment on why plain "W-MON" is wrong.
+    weekly_worst = shin_series.resample("W-MON", label="left", closed="left").max()
     streak = 0
     for value in weekly_worst.sort_index(ascending=False):
         if pd.isna(value) or value != 0:
@@ -658,7 +674,11 @@ def weekly_adherence(sessions_df: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(
             columns=["week", "sessions_logged", "missing_categories", "week_complete"]
         )
-    df["week"] = df["date"].dt.to_period("W-MON")
+    # to_period("W-SUN") spans Monday-Sunday (pandas' period-freq anchor
+    # letter is the *last* day of the period, so "W-SUN" is the Mon-Sun ISO
+    # week -- "W-MON" would span Tuesday-Monday instead), matching the
+    # program's Mon-Sun weekly template (sprint_program.md Section 3).
+    df["week"] = df["date"].dt.to_period("W-SUN")
     today = pd.Timestamp.now().normalize()
 
     rows = []
@@ -671,13 +691,93 @@ def weekly_adherence(sessions_df: pd.DataFrame) -> pd.DataFrame:
         ]
         rows.append(
             {
-                "week": str(week),
+                "week": str(week.start_time.date()),
                 "sessions_logged": len(group),
                 "missing_categories": missing,
                 "week_complete": week.end_time.normalize() <= today,
             }
         )
     return pd.DataFrame(rows)
+
+
+# --- Weekly summary (Overview tab) ---------------------------------------
+
+
+def weekly_summary(
+    sessions_df: pd.DataFrame,
+    sprint_full: pd.DataFrame,
+    bike_full: pd.DataFrame,
+    strength_full: pd.DataFrame,
+    weekly_review_df: pd.DataFrame,
+    today: Optional[pd.Timestamp] = None,
+) -> dict:
+    """
+    Roll up the ISO week (Mon-Sun) containing `today` into basic totals for
+    the Overview tab: session count, average execution score, total sprint
+    distance (every logged sprint_reps distance -- drills/tempo/hills/track
+    alike, not just config.SPEED_SESSION_TYPES' narrower high-intensity
+    definition used by sprint_volume_check), bike distance/duration, total
+    strength volume load (kg x reps, summed across every logged set) with a
+    breakdown for config.MAIN_LIFTS, and the logged subjective weekly-review
+    score if this week has one yet. An in-progress current week is expected
+    and fine here -- this is a running total, not the completeness check
+    weekly_adherence does.
+    """
+    today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
+    # Monday-Sunday, computed directly rather than via to_period("W-MON") --
+    # that pandas alias anchors weeks to *end* on Monday (Tue-Mon), not start
+    # on it, which would silently misalign this from the program's Mon-Sun
+    # weekly template (sprint_program.md Section 3).
+    week_start = today - pd.Timedelta(days=today.weekday())
+    week_end = week_start + pd.Timedelta(days=6)
+
+    def _in_week(df: pd.DataFrame) -> pd.DataFrame:
+        df = df.dropna(subset=["date"])
+        return df[(df["date"] >= week_start) & (df["date"] <= week_end)]
+
+    week_sessions = _in_week(sessions_df)
+    week_sprint = _in_week(sprint_full)
+    week_bike = _in_week(bike_full)
+    week_strength = _in_week(strength_full)
+
+    exec_scores = week_sessions["execution_score"].dropna()
+
+    volume = week_strength["load_kg"] * week_strength["reps"]
+    volume_by_exercise = (
+        pd.DataFrame({"exercise": week_strength["exercise"], "volume": volume})
+        .dropna(subset=["volume"])
+        .groupby("exercise")["volume"]
+        .sum()
+    )
+    volume_by_main_lift = {
+        exercise: float(volume_by_exercise[exercise])
+        for exercise in config.MAIN_LIFTS
+        if exercise in volume_by_exercise.index
+    }
+
+    review_row = (
+        weekly_review_df[weekly_review_df["week_start"] == week_start]
+        if not weekly_review_df.empty
+        else weekly_review_df
+    )
+    subjective_score = (
+        float(review_row["score"].iloc[0]) if not review_row.empty else None
+    )
+
+    return {
+        "week_start": week_start,
+        "week_end": week_end,
+        "n_sessions": len(week_sessions),
+        "avg_execution_score": float(exec_scores.mean())
+        if not exec_scores.empty
+        else None,
+        "total_sprint_distance_m": float(week_sprint["distance_m"].sum(skipna=True)),
+        "total_bike_distance_km": float(week_bike["distance_km"].sum(skipna=True)),
+        "total_bike_duration_min": float(week_bike["duration_min"].sum(skipna=True)),
+        "total_volume_kg": float(volume.sum(skipna=True)),
+        "volume_by_main_lift": volume_by_main_lift,
+        "subjective_score": subjective_score,
+    }
 
 
 def sprint_volume_check(sprint_full: pd.DataFrame) -> pd.DataFrame:
