@@ -2,9 +2,12 @@
 Assemble the markdown training report from precomputed context.
 
 report.py takes a single `ctx` dict (built by main.py from data.py/metrics.py
-outputs) and renders it into one markdown file with embedded chart images.
-Kept as plain string-building -- no templating engine, easy to tweak section
-by section.
+outputs) and renders it into one markdown file -- text and tables only, no
+chart images. The dashboard (dashboard.py) is the primary consumer of the
+charts now; this report is a secondary, occasional CLI sanity check
+(`python main.py --offline`), so it isn't worth maintaining a second static
+image pipeline for it. Kept as plain string-building -- no templating
+engine, easy to tweak section by section.
 """
 
 from pathlib import Path
@@ -14,21 +17,22 @@ import pandas as pd
 import config
 
 
-def _img(fig_path) -> str:
-    """Markdown image link, relative to the report file (both live under output/)."""
-    if not fig_path:
-        return "_(not enough data yet)_"
-    return f"![]({'figures/' + Path(fig_path).name})"
-
-
 def _table(df: pd.DataFrame, max_rows: int = 15) -> str:
     if df is None or df.empty:
         return "_(no data)_"
     return df.head(max_rows).to_markdown(index=False)
 
 
+def _recent_cutoff() -> pd.Timestamp:
+    """Monday of last week -- filters the recency-scoped alerts below to current + previous week only."""
+    today = pd.Timestamp.now().normalize()
+    this_week_start = today - pd.Timedelta(days=today.weekday())
+    return this_week_start - pd.Timedelta(days=7)
+
+
 def _section_alerts(ctx: dict) -> str:
-    lines = ["## Alerts & rule checks\n"]
+    lines = ["## Checks & warnings\n"]
+    cutoff = _recent_cutoff()
 
     shin = ctx.get("shin_alert", {})
     lines.append(f"- **Shin status:** {shin.get('note', 'no data yet')}")
@@ -45,20 +49,26 @@ def _section_alerts(ctx: dict) -> str:
 
     volume_df = ctx.get("volume_check_df")
     if volume_df is not None and not volume_df.empty:
-        breaches = volume_df[~volume_df["in_range"]]
-        if not breaches.empty:
+        recent_volume = volume_df[volume_df["date"] >= cutoff]
+        if recent_volume.empty:
             lines.append(
-                f"- **Sprint volume:** {len(breaches)} session(s) outside the "
-                f"{config.SPRINT_VOLUME_RANGE_M[0]}-{config.SPRINT_VOLUME_RANGE_M[1]}m guideline:"
+                "- **Sprint volume:** no speed sessions logged in the last 2 weeks."
             )
-            for _, row in breaches.iterrows():
-                lines.append(
-                    f"  - {row['date'].date()} ({row['session_type']}): {row['total_distance_m']:.0f}m"
-                )
         else:
-            lines.append(
-                "- **Sprint volume:** all logged speed sessions within guideline."
-            )
+            breaches = recent_volume[~recent_volume["in_range"]]
+            if not breaches.empty:
+                lines.append(
+                    f"- **Sprint volume:** {len(breaches)} session(s) in the last 2 weeks outside "
+                    f"the {config.SPRINT_VOLUME_RANGE_M[0]}-{config.SPRINT_VOLUME_RANGE_M[1]}m guideline:"
+                )
+                for _, row in breaches.iterrows():
+                    lines.append(
+                        f"  - {row['date'].date()} ({row['session_type']}): {row['total_distance_m']:.0f}m"
+                    )
+            else:
+                lines.append(
+                    "- **Sprint volume:** all logged speed sessions in the last 2 weeks within guideline."
+                )
     else:
         lines.append("- **Sprint volume:** no speed sessions logged yet.")
 
@@ -123,11 +133,13 @@ def _section_alerts(ctx: dict) -> str:
 
     stub_sessions_df = ctx.get("stub_sessions_df")
     if stub_sessions_df is not None and not stub_sessions_df.empty:
-        stub_list = ", ".join(stub_sessions_df["session_id"])
-        lines.append(
-            f"- **Auto-stub sessions needing follow-up:** {stub_list} "
-            f"-- fill in block/duration/RPE on the sessions tab."
-        )
+        recent_stubs = stub_sessions_df[stub_sessions_df["date"] >= cutoff]
+        if not recent_stubs.empty:
+            stub_list = ", ".join(recent_stubs["session_id"])
+            lines.append(
+                f"- **Auto-stub sessions needing follow-up (last 2 weeks):** {stub_list} "
+                f"-- fill in block/duration/RPE on the sessions tab."
+            )
 
     unknown = ctx.get("unknown_exercises", {})
     for table_name, names in unknown.items():
@@ -141,11 +153,13 @@ def _section_alerts(ctx: dict) -> str:
 
 
 def _section_load(ctx: dict) -> str:
-    lines = ["## Training load\n", _img(ctx.get("training_load_fig")), ""]
+    lines = ["## Training load\n"]
     ms_df = ctx.get("monotony_strain_df")
     if ms_df is not None and not ms_df.empty:
         lines.append("Recent weekly monotony/strain:\n")
         lines.append(_table(ms_df.tail(6)))
+    else:
+        lines.append("_(no data yet)_")
     return "\n".join(lines)
 
 
@@ -155,13 +169,8 @@ def _section_strength(ctx: dict) -> str:
         lines.append(f"### {entry['exercise']}")
         if entry.get("latest_e1rm") is not None:
             lines.append(f"Latest estimated 1RM: **{entry['latest_e1rm']:.1f} kg**\n")
-        lines.append(_img(entry.get("e1rm_fig")))
-        lines.append("")
         if entry.get("latest_xbw") is not None:
             lines.append(f"Latest xBW: **{entry['latest_xbw']:.2f}x** bodyweight\n")
-            lines.append(_img(entry.get("xbw_fig")))
-            lines.append("")
-        lines.append(_img(entry.get("volume_fig")))
         lines.append("")
     if not ctx.get("strength_sections"):
         lines.append("_(no strength sets logged yet)_")
@@ -214,8 +223,6 @@ def _section_sprint(ctx: dict) -> str:
         "### PR board\n",
         _table(ctx.get("sprint_pr_board")),
         "",
-        _img(ctx.get("sprint_volume_fig")),
-        "",
     ]
 
     predictions = ctx.get("predictions", [])
@@ -248,31 +255,6 @@ def _section_sprint(ctx: dict) -> str:
                 )
             lines.append("")
 
-    for fig in ctx.get("sprint_pr_figs", {}).values():
-        lines.append(_img(fig))
-        lines.append("")
-    return "\n".join(lines)
-
-
-def _section_kpi(ctx: dict) -> str:
-    figs = ctx.get("kpi_figs", {})
-    if not figs:
-        return "## KPI tests\n\n_(no KPI test results logged yet)_"
-    lines = ["## KPI tests\n"]
-    for test, fig in figs.items():
-        lines.append(f"### {test}")
-        lines.append(_img(fig))
-        lines.append("")
-    return "\n".join(lines)
-
-
-def _section_shin_readiness(ctx: dict) -> str:
-    lines = [
-        "## Shin & readiness\n",
-        _img(ctx.get("shin_fig")),
-        "",
-        _img(ctx.get("readiness_fig")),
-    ]
     return "\n".join(lines)
 
 
@@ -287,36 +269,13 @@ def _section_bodyweight(ctx: dict) -> str:
             f"**{latest['target_kg']:.1f} kg** ({status} target, "
             f"{config.BODYWEIGHT_TARGET_KG_PER_WEEK * 1000:.0f} g/week pace).\n"
         )
-    lines.append(_img(ctx.get("bodyweight_fig")))
-    return "\n".join(lines)
-
-
-def _section_sleep(ctx: dict) -> str:
-    lines = ["## Sleep\n", _img(ctx.get("sleep_fig"))]
-    return "\n".join(lines)
-
-
-def _section_recovery(ctx: dict) -> str:
-    lines = ["## Recovery (RHR / HRV / sleep score)\n", _img(ctx.get("recovery_fig"))]
-    return "\n".join(lines)
-
-
-def _section_execution(ctx: dict) -> str:
-    lines = ["## Session execution\n", _img(ctx.get("execution_score_fig"))]
-    return "\n".join(lines)
-
-
-def _section_weekly_review(ctx: dict) -> str:
-    lines = ["## Weekly review\n", _img(ctx.get("weekly_review_fig"))]
+    else:
+        lines.append("_(no data yet)_")
     return "\n".join(lines)
 
 
 def _section_jumps(ctx: dict) -> str:
     lines = ["## Jumps\n", "### PR board\n", _table(ctx.get("jump_board")), ""]
-    for entry in ctx.get("jump_sections", []):
-        lines.append(f"### {entry['exercise']}")
-        lines.append(_img(entry.get("fig")))
-        lines.append("")
     return "\n".join(lines)
 
 
@@ -330,27 +289,23 @@ def generate_report(ctx: dict) -> str:
     ]
     sections = [
         _section_alerts(ctx),
-        _section_shin_readiness(ctx),
         _section_bodyweight(ctx),
-        _section_sleep(ctx),
-        _section_recovery(ctx),
-        _section_execution(ctx),
-        _section_weekly_review(ctx),
         _section_load(ctx),
         _section_strength(ctx),
         _section_strength_targets(ctx),
         _section_jumps(ctx),
         _section_sprint(ctx),
-        _section_kpi(ctx),
     ]
     return "\n\n".join(header + sections)
 
 
 def write_report(ctx: dict) -> Path:
-    """Render and save the report, returning the saved path. Also updates report_latest.md."""
+    """Render and overwrite report_latest.md, returning its path. No dated
+    history -- this report is a secondary CLI sanity check now that the
+    dashboard is the primary consumer, so there's no reason to keep piling
+    up one file per run."""
     config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     text = generate_report(ctx)
-    dated_path = config.OUTPUT_DIR / f"report_{ctx['generated_at']:%Y-%m-%d}.md"
-    dated_path.write_text(text, encoding="utf-8")
-    (config.OUTPUT_DIR / "report_latest.md").write_text(text, encoding="utf-8")
-    return dated_path
+    path = config.OUTPUT_DIR / "report_latest.md"
+    path.write_text(text, encoding="utf-8")
+    return path

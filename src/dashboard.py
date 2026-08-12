@@ -4,10 +4,10 @@ Streamlit dashboard over the training log.
 Thin UI layer only -- reuses main.build_context() (the same function the
 markdown report is built from), so every number/chart here stays in sync
 with `python main.py`'s output by construction. Simple single-series trends
-(e1RM, bodyweight, jump, volume) render as native interactive charts; the
-more complex composite charts (shin trend, readiness, training load, sprint
-PR, KPI) reuse the already-saved matplotlib images from plotting.py rather
-than being rebuilt natively.
+(e1RM, bodyweight, jump, volume) render as native Altair charts built
+directly here; the more complex composite charts (shin trend, readiness,
+training load, execution score, KPI, sprint volume, sprint PR) come from
+plotting.py as Plotly Figure objects, rendered via st.plotly_chart.
 
 Run: streamlit run src/dashboard.py
 """
@@ -28,12 +28,12 @@ _CACHE_TTL_SECONDS = 24 * 60 * 60  # be polite to Google Sheets: fetch at most o
 _CONTEXT_CACHE_TTL_SECONDS = 60 * 60  # metrics/figures: recompute at most once/hour
 
 
-@st.cache_data(ttl=_CACHE_TTL_SECONDS, show_spinner="Fetching from Google Sheets...")
+@st.cache_data(ttl=_CACHE_TTL_SECONDS, show_spinner="🏋️Fetching from Google Sheets...")
 def _load_tables(offline: bool) -> dict:
     return data.load_all(offline=offline)
 
 
-@st.cache_data(ttl=_CONTEXT_CACHE_TTL_SECONDS, show_spinner="Computing metrics...")
+@st.cache_data(ttl=_CONTEXT_CACHE_TTL_SECONDS, show_spinner="🏃Computing metrics...")
 def _build_context(tables: dict) -> dict:
     return main.build_context(tables)
 
@@ -188,7 +188,9 @@ def _render_overview(ctx: dict) -> None:
             f"{ws['total_bike_duration_min']:.0f} min",
             delta_color="off",
         )
-        row2[1].metric("Total volume lifted", f"{ws['total_volume_kg']:.0f} kg")
+        row2[1].metric(
+            "Total volume lifted (working sets)", f"{ws['total_volume_kg']:.0f} kg"
+        )
         if ws["volume_by_main_lift"]:
             st.caption(
                 "By main lift: "
@@ -436,7 +438,7 @@ def _render_strength(ctx: dict) -> None:
         _metric("Latest xBW", f"{entry['latest_xbw']:.2f}x bodyweight", delta)
         _padded_line_chart(xbw_df, "date", "xbw", "e1RM / bodyweight", floor=0)
     if not entry["volume_df"].empty:
-        st.caption("Weekly volume load (kg x reps)")
+        st.caption("Weekly working sets volume (kg x reps)")
         st.bar_chart(entry["volume_df"].set_index("date")["volume"])
 
 
@@ -456,7 +458,7 @@ def _render_sprint(ctx: dict) -> None:
     st.subheader("PR board")
     st.dataframe(ctx.get("sprint_pr_board"), hide_index=True)
     if ctx.get("sprint_volume_fig"):
-        st.image(ctx["sprint_volume_fig"])
+        st.plotly_chart(ctx["sprint_volume_fig"], use_container_width=True)
 
     for p in ctx.get("predictions", []):
         with st.expander(f"{p['exercise']} {p['distance_m']}m ({p['timing_method']})"):
@@ -472,20 +474,20 @@ def _render_sprint(ctx: dict) -> None:
                     f"(R²={intensity['r_squared']:.2f}, n={intensity['n_points']})"
                 )
 
-    for fig in ctx.get("sprint_pr_figs", {}).values():
+    for key, fig in ctx.get("sprint_pr_figs", {}).items():
         if fig:
-            st.image(fig)
+            st.plotly_chart(fig, use_container_width=True, key=f"sprint_pr_{key}")
 
 
 def _render_shin_load(ctx: dict) -> None:
-    for fig in (
-        ctx.get("shin_fig"),
-        ctx.get("readiness_fig"),
-        ctx.get("training_load_fig"),
-        ctx.get("execution_score_fig"),
+    for key, fig in (
+        ("shin", ctx.get("shin_fig")),
+        ("readiness", ctx.get("readiness_fig")),
+        ("training_load", ctx.get("training_load_fig")),
+        ("execution_score", ctx.get("execution_score_fig")),
     ):
         if fig:
-            st.image(fig)
+            st.plotly_chart(fig, use_container_width=True, key=key)
     ms_df = ctx.get("monotony_strain_df")
     if ms_df is not None and not ms_df.empty:
         st.caption("Recent weekly monotony/strain")
@@ -500,7 +502,7 @@ def _render_kpi(ctx: dict) -> None:
     for test, fig in figs.items():
         st.subheader(test)
         if fig:
-            st.image(fig)
+            st.plotly_chart(fig, use_container_width=True, key=f"kpi_{test}")
 
 
 def render() -> None:
@@ -519,8 +521,8 @@ def render() -> None:
     tables = _load_tables(offline)
     ctx = _build_context(tables)
 
-    st.title("Training log dashboard")
-    st.caption(f"Generated {ctx['generated_at']:%Y-%m-%d %H:%M}")
+    st.title("Erlend's training log")
+    st.caption(f"Status {ctx['generated_at']:%Y-%m-%d %H:%M}")
 
     tabs = st.tabs(
         [

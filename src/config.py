@@ -16,7 +16,6 @@ from pathlib import Path
 # live under it, alongside src/, docs/, etc.
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = BASE_DIR / "output"
-FIGURES_DIR = OUTPUT_DIR / "figures"
 DATA_DIR = BASE_DIR / "data"
 
 # Google Sheet "publish to web" CSV export URLs, one per tab (see docs/url_list.md).

@@ -64,15 +64,12 @@ def build_context(tables: dict) -> dict:
 
     # Bodyweight vs. goal
     bodyweight_df = metrics.bodyweight_vs_goal(tables["daily_log"])
-    bodyweight_fig = plotting.plot_bodyweight_trend(bodyweight_df)
 
     # Sleep
     sleep_df = metrics.sleep_flags(tables["daily_log"])
-    sleep_fig = plotting.plot_sleep_debt(sleep_df)
 
     # Recovery: RHR / HRV / Garmin sleep score
     recovery_df = metrics.recovery_trend(tables["daily_log"])
-    recovery_fig = plotting.plot_recovery_trend(recovery_df)
     sleep_score_7d = recovery_df["sleep_score_7d_avg"].dropna()
     sleep_score_status = metrics.sleep_score_status(
         sleep_score_7d.iloc[-1] if not sleep_score_7d.empty else None
@@ -84,7 +81,6 @@ def build_context(tables: dict) -> dict:
 
     # Weekly subjective review
     weekly_review_df = metrics.weekly_review_trend(tables["weekly_review"])
-    weekly_review_fig = plotting.plot_weekly_review_trend(weekly_review_df)
 
     # Training load
     daily_load = metrics.training_load_daily(sessions_df)
@@ -115,15 +111,10 @@ def build_context(tables: dict) -> dict:
                 "exercise": exercise,
                 "e1rm_df": e1rm_df,
                 "volume_df": vol_df,
-                "e1rm_fig": plotting.plot_e1rm_trend(e1rm_df, exercise),
-                "volume_fig": plotting.plot_volume_load(vol_df, exercise),
                 "latest_e1rm": float(e1rm_df["e1rm"].iloc[-1])
                 if not e1rm_df.empty
                 else None,
                 "xbw_df": xbw_df,
-                "xbw_fig": plotting.plot_xbw_trend(xbw_df, exercise)
-                if is_main_lift
-                else None,
                 "latest_xbw": float(xbw_df["xbw"].iloc[-1])
                 if not xbw_df.empty
                 else None,
@@ -173,13 +164,7 @@ def build_context(tables: dict) -> dict:
     jump_sections = []
     for exercise in sorted(jump_board["exercise"]):
         trend_df = metrics.jump_trend(sprint_full, exercise)
-        jump_sections.append(
-            {
-                "exercise": exercise,
-                "trend_df": trend_df,
-                "fig": plotting.plot_jump_trend(trend_df, exercise),
-            }
-        )
+        jump_sections.append({"exercise": exercise, "trend_df": trend_df})
 
     # Today's Block A session plan (dashboard "Today" tab). Block A's real
     # start (per sessions.csv's block column) is authoritative; config's
@@ -231,16 +216,12 @@ def build_context(tables: dict) -> dict:
         "readiness_fig": readiness_fig,
         "readiness_flagged_today": readiness_flagged_today,
         "bodyweight_df": bodyweight_df,
-        "bodyweight_fig": bodyweight_fig,
         "sleep_df": sleep_df,
-        "sleep_fig": sleep_fig,
         "recovery_df": recovery_df,
-        "recovery_fig": recovery_fig,
         "sleep_score_status": sleep_score_status,
         "execution_score_df": execution_score_df,
         "execution_score_fig": execution_score_fig,
         "weekly_review_df": weekly_review_df,
-        "weekly_review_fig": weekly_review_fig,
         "volume_check_df": volume_check_df,
         "sprint_volume_fig": sprint_volume_fig,
         "surface_repeats_df": surface_repeats_df,

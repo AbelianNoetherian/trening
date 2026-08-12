@@ -497,7 +497,7 @@ def monotony_strain(daily_load: pd.Series) -> pd.DataFrame:
     strain = monotony * weekly_sum
     return pd.DataFrame(
         {
-            "week": weekly_mean.index,
+            "week": weekly_mean.index.strftime("%Y-%m-%d"),
             "monotony": monotony.values,
             "strain": strain.values,
         }
