@@ -168,6 +168,10 @@ function createSessionForm(ss) {
   addDropdown(form, 'Session RPE', RPE_SCALE, false);
   addNumberBetweenQuestion(form, 'execution_score', 0, 3, false);
   form.addCheckboxItem().setTitle('Substituted from planned session?').setChoiceValues(['Yes']);
+  form.addCheckboxItem()
+    .setTitle('Calf/tib routine done?')
+    .setHelpText('Soleus iso holds, 1-legged (weighted) raises, tib raises, etc -- whatever the mix was that day. Log an actual weighted standing calf raise set on the Strength Set form separately if you did one.')
+    .setChoiceValues(['Yes']);
   addNotesQuestion(form);
 
   return form;

@@ -33,6 +33,7 @@ _NUMERIC_COLUMNS = {
         "session_rpe",
         "execution_score",
         "substituted",
+        "calf_routine",
     ],
     "sprint_reps": [
         "rep_no",

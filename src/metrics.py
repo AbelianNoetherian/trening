@@ -912,15 +912,24 @@ def execution_score_trend(sessions_df: pd.DataFrame) -> pd.DataFrame:
     planned) over time, with a 7-day rolling average. Sessions without a
     score yet (including auto-stub sessions -- see flag_stub_sessions --
     which haven't had a chance to be scored) are excluded.
+
+    The rolling average is computed from one point per *day* (mean of that
+    day's sessions), not per row -- a date with two+ sessions (e.g. Monday's
+    sprint + gym contrast) would otherwise give pandas' time-based
+    .rolling() duplicate-timestamp rows to walk across, producing a visible
+    zigzag in the average right at that date before it re-settles. Every
+    original per-session row still gets a value (each row on a given day
+    maps to that day's single smoothed average), so the raw scatter is
+    unaffected -- only the average line is smoothed.
     """
     cols = ["date", "execution_score"]
-    df = sessions_df[cols].dropna(subset=cols).sort_values("date").set_index("date")
+    df = sessions_df[cols].dropna(subset=cols).sort_values("date")
     if df.empty:
         return pd.DataFrame(columns=cols + ["execution_score_7d_avg"])
-    df["execution_score_7d_avg"] = (
-        df["execution_score"].rolling("7D", min_periods=1).mean()
-    )
-    return df.reset_index()
+    daily = df.groupby("date")["execution_score"].mean()
+    rolling = daily.rolling("7D", min_periods=1).mean()
+    df["execution_score_7d_avg"] = df["date"].map(rolling)
+    return df.reset_index(drop=True)
 
 
 def weekly_review_trend(weekly_review_df: pd.DataFrame) -> pd.DataFrame:

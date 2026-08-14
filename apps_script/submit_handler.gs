@@ -20,6 +20,7 @@ function onSessionFormSubmit(e) {
     const sessionType = map['Session type'];
     const sessionId = `${date}_${sessionType}`;
     const substituted = isChecked(map['Substituted from planned session?']);
+    const calfRoutine = isChecked(map['Calf/tib routine done?']);
 
     const row = [
       sessionId, date, sessionType,
@@ -29,6 +30,7 @@ function onSessionFormSubmit(e) {
       map['Session RPE'] || '',
       map['execution_score'] || '',
       substituted ? 1 : 0,
+      calfRoutine ? 1 : 0,
       map['Notes'] || ''
     ];
 
@@ -267,6 +269,7 @@ function ensureSessionStub(ss, date, sessionType) {
     sessionId, date, sessionType,
     '', defaults.surface, defaults.footwear,
     '', '', '', '', '',
+    0,
     0,
     'AUTO-STUB - fill in duration/RPE/block'
   ]);

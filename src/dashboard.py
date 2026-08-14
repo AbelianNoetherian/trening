@@ -458,7 +458,7 @@ def _render_sprint(ctx: dict) -> None:
     st.subheader("PR board")
     st.dataframe(ctx.get("sprint_pr_board"), hide_index=True)
     if ctx.get("sprint_volume_fig"):
-        st.plotly_chart(ctx["sprint_volume_fig"], use_container_width=True)
+        st.plotly_chart(ctx["sprint_volume_fig"], use_container_width=True, theme=None)
 
     for p in ctx.get("predictions", []):
         with st.expander(f"{p['exercise']} {p['distance_m']}m ({p['timing_method']})"):
@@ -476,7 +476,9 @@ def _render_sprint(ctx: dict) -> None:
 
     for key, fig in ctx.get("sprint_pr_figs", {}).items():
         if fig:
-            st.plotly_chart(fig, use_container_width=True, key=f"sprint_pr_{key}")
+            st.plotly_chart(
+                fig, use_container_width=True, theme=None, key=f"sprint_pr_{key}"
+            )
 
 
 def _render_shin_load(ctx: dict) -> None:
@@ -487,7 +489,7 @@ def _render_shin_load(ctx: dict) -> None:
         ("execution_score", ctx.get("execution_score_fig")),
     ):
         if fig:
-            st.plotly_chart(fig, use_container_width=True, key=key)
+            st.plotly_chart(fig, use_container_width=True, theme=None, key=key)
     ms_df = ctx.get("monotony_strain_df")
     if ms_df is not None and not ms_df.empty:
         st.caption("Recent weekly monotony/strain")
@@ -502,7 +504,9 @@ def _render_kpi(ctx: dict) -> None:
     for test, fig in figs.items():
         st.subheader(test)
         if fig:
-            st.plotly_chart(fig, use_container_width=True, key=f"kpi_{test}")
+            st.plotly_chart(
+                fig, use_container_width=True, theme=None, key=f"kpi_{test}"
+            )
 
 
 def render() -> None:

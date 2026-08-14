@@ -8,6 +8,14 @@ e1RM/xBW/volume, jump trend) were dropped since dashboard.py builds its own
 native Altair charts for those and the markdown report no longer embeds
 chart images (see report.py).
 
+Colors are set explicitly for a dark surface rather than relying on
+Streamlit's implicit plotly re-theming (st.plotly_chart's default
+theme="streamlit") -- that behavior is undocumented/unversioned, the same
+kind of thing that bit the running-indicator icon discussion earlier.
+dashboard.py passes theme=None so this file's styling is what actually
+renders. Values are the dark-mode slots from the project's data-viz skill
+(references/palette.md) -- not eyeballed.
+
 Kept deliberately simple: one function per chart, no shared plotting
 classes.
 """
@@ -23,6 +31,154 @@ import config
 _HEIGHT = 420
 _HEIGHT_TALL = 750
 
+# --- Dark theme (dataviz skill's references/palette.md, dark column) ------
+
+SURFACE = "#1a1a19"
+INK_PRIMARY = "#ffffff"
+INK_SECONDARY = "#c3c2b7"
+INK_MUTED = "#898781"
+GRIDLINE = "#2c2c2a"
+AXIS_LINE = "#383835"
+FONT_FAMILY = "system-ui, -apple-system, 'Segoe UI', sans-serif"
+
+# Categorical, fixed order -- used for series identity, never for good/bad state.
+CAT_BLUE = "#24bbd6"
+CAT_ORANGE = "#d47419"
+CAT_AQUA = "#16a36d"
+CAT_VIOLET = "#6959df"
+
+# Status, reserved -- used only when a series/band means good->bad, never for
+# plain series identity (dataviz skill's collision rule).
+STATUS_GOOD = "#0ca30c"
+STATUS_WARNING = "#fab219"
+STATUS_SERIOUS = "#ec835a"
+STATUS_CRITICAL = "#d03b3b"
+_STATUS_RAMP = (STATUS_GOOD, STATUS_WARNING, STATUS_SERIOUS, STATUS_CRITICAL)
+
+_LINE_WIDTH = 3.5
+_LINE_WIDTH_SECONDARY = 3
+
+
+def _apply_theme(fig: go.Figure) -> go.Figure:
+    """Dark surface, legible ink, transparent legend/hover -- applied to every chart before it's returned."""
+    fig.update_layout(
+        # plotly_dark as the base template first -- Plotly's default
+        # template ("plotly", a light theme) otherwise still supplies
+        # anything this function doesn't explicitly override (e.g.
+        # colorway, modebar, various subtle grays), which is what was
+        # reading as a faded/washed-out look even with the explicit colors
+        # below set. Everything after this in the call overrides it
+        # directly, so plotly_dark only fills gaps, it doesn't fight them.
+        template="plotly_dark",
+        paper_bgcolor=SURFACE,
+        plot_bgcolor=SURFACE,
+        font=dict(color=INK_PRIMARY, family=FONT_FAMILY),
+        legend=dict(bgcolor="rgba(0,0,0,0)", font=dict(color=INK_SECONDARY)),
+        hoverlabel=dict(bgcolor=SURFACE, font_color=INK_PRIMARY, bordercolor=AXIS_LINE),
+        margin=dict(t=50, b=40, l=55, r=20),
+    )
+    fig.update_xaxes(
+        gridcolor=GRIDLINE,
+        linecolor=AXIS_LINE,
+        zerolinecolor=AXIS_LINE,
+        tickfont=dict(color=INK_MUTED),
+    )
+    fig.update_yaxes(
+        gridcolor=GRIDLINE,
+        linecolor=AXIS_LINE,
+        zerolinecolor=AXIS_LINE,
+        tickfont=dict(color=INK_MUTED),
+    )
+    # subplot_titles (make_subplots) land as layout annotations with no color set.
+    for ann in fig.layout.annotations or ():
+        if ann.font.color is None:
+            ann.font.color = INK_SECONDARY
+    return fig
+
+
+def _status_bands(
+    fig: go.Figure,
+    y0: float,
+    y1: float,
+    reverse: bool = False,
+    row: Optional[int] = None,
+    col: Optional[int] = None,
+) -> None:
+    """
+    Four stacked background bands from y0 to y1 on the good->critical status
+    ramp (or critical->good if reverse=True), for a bounded score where low
+    and high ends have a fixed good/bad meaning (shin score, execution score).
+    """
+    colors = _STATUS_RAMP[::-1] if reverse else _STATUS_RAMP
+    step = (y1 - y0) / len(colors)
+    kwargs = {"row": row, "col": col or 1} if row is not None else {}
+    for i, color in enumerate(colors):
+        fig.add_hrect(
+            y0=y0 + i * step,
+            y1=y0 + (i + 1) * step,
+            fillcolor=color,
+            opacity=0.32,
+            line_width=0,
+            layer="below",
+            **kwargs,
+        )
+
+
+def _lerp_hex(c1: str, c2: str, t: float) -> str:
+    """Linear-interpolate two '#rrggbb' colors at t in [0, 1]."""
+    r1, g1, b1 = int(c1[1:3], 16), int(c1[3:5], 16), int(c1[5:7], 16)
+    r2, g2, b2 = int(c2[1:3], 16), int(c2[3:5], 16), int(c2[5:7], 16)
+    r, g, b = (
+        round(r1 + (r2 - r1) * t),
+        round(g1 + (g2 - g1) * t),
+        round(b1 + (b2 - b1) * t),
+    )
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def _gradient_bands(
+    fig: go.Figure,
+    y0: float,
+    y1: float,
+    stops: list,
+    n: int = 48,
+    opacity: float = 0.34,
+    row: Optional[int] = None,
+    col: Optional[int] = None,
+) -> None:
+    """
+    Approximate a continuous vertical color gradient as `n` thin stacked
+    bands, interpolated between `stops` -- a list of (value, hex) control
+    points in ascending value order (values outside the first/last stop
+    clamp to that stop's color). Plotly has no native gradient-fill rect, so
+    this is the standard workaround: bands thin enough to read as smooth.
+    """
+    kwargs = {"row": row, "col": col or 1} if row is not None else {}
+    values = [v for v, _ in stops]
+    step = (y1 - y0) / n
+    for i in range(n):
+        mid = y0 + (i + 0.5) * step
+        if mid <= values[0]:
+            color = stops[0][1]
+        elif mid >= values[-1]:
+            color = stops[-1][1]
+        else:
+            j = next(
+                k for k in range(len(values) - 1) if values[k] <= mid <= values[k + 1]
+            )
+            v_lo, c_lo = stops[j]
+            v_hi, c_hi = stops[j + 1]
+            color = _lerp_hex(c_lo, c_hi, (mid - v_lo) / (v_hi - v_lo))
+        fig.add_hrect(
+            y0=y0 + i * step,
+            y1=y0 + (i + 1) * step,
+            fillcolor=color,
+            opacity=opacity,
+            line_width=0,
+            layer="below",
+            **kwargs,
+        )
+
 
 def _shade_blocks(
     fig: go.Figure, start: pd.Timestamp, end: pd.Timestamp, row: Optional[int] = None
@@ -37,13 +193,14 @@ def _shade_blocks(
         fig.add_vrect(
             x0=overlap_start,
             x1=overlap_end,
-            fillcolor="grey",
-            opacity=0.08,
+            fillcolor=INK_MUTED,
+            opacity=0.18,
             line_width=0,
             annotation_text=name,
             annotation_position="top",
-            annotation_font_color="grey",
+            annotation_font_color=INK_SECONDARY,
             annotation_font_size=10,
+            layer="below",
             **kwargs,
         )
 
@@ -62,51 +219,70 @@ def _single_point_xrange(dates) -> Optional[tuple]:
 
 
 def plot_shin_trend(shin_series: pd.Series) -> Optional[go.Figure]:
-    """Shin score over time, with rolling 7/28-day worst-of overlays."""
+    """
+    Shin score over time (0 good -> 3 critical background bands), with
+    rolling 7/28-day AVERAGE lines for trend smoothing. The rolling WORST
+    (max) -- the number that actually drives the traffic-light/spike rule --
+    is called out as a fixed text annotation instead of its own line, so it
+    reads as a current status rather than another (jagged, step-y) trend to
+    parse.
+    """
     if shin_series.empty:
         return None
     full_range = pd.date_range(
         shin_series.index.min(), shin_series.index.max(), freq="D"
     )
     daily = shin_series.reindex(full_range)
-    rolling_7 = daily.rolling("7D", min_periods=1).max()
-    rolling_28 = daily.rolling("28D", min_periods=1).max()
+    rolling_7_avg = daily.rolling("7D", min_periods=1).mean()
+    rolling_28_avg = daily.rolling("28D", min_periods=1).mean()
+    worst_7 = int(daily.rolling("7D", min_periods=1).max().iloc[-1])
+    worst_28 = int(daily.rolling("28D", min_periods=1).max().iloc[-1])
 
     fig = go.Figure()
+    _status_bands(fig, -0.2, 3.2)
     fig.add_trace(
         go.Scatter(
             x=shin_series.index,
             y=shin_series.values,
             mode="markers",
-            marker=dict(color="black"),
+            marker=dict(color=INK_PRIMARY, size=9, line=dict(color=SURFACE, width=1)),
             name="logged score",
         )
     )
     fig.add_trace(
         go.Scatter(
-            x=rolling_7.index,
-            y=rolling_7.values,
+            x=rolling_7_avg.index,
+            y=rolling_7_avg.values,
             mode="lines",
-            line=dict(color="orange"),
-            name="7-day worst",
+            line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
+            name="7-day avg",
         )
     )
     fig.add_trace(
         go.Scatter(
-            x=rolling_28.index,
-            y=rolling_28.values,
+            x=rolling_28_avg.index,
+            y=rolling_28_avg.values,
             mode="lines",
-            line=dict(color="firebrick"),
-            opacity=0.6,
-            name="28-day worst",
+            line=dict(color=CAT_VIOLET, width=_LINE_WIDTH_SECONDARY),
+            name="28-day avg",
         )
+    )
+    fig.add_annotation(
+        xref="paper",
+        yref="paper",
+        x=1,
+        y=1.14,
+        showarrow=False,
+        align="right",
+        text=f"worst this week: {worst_7}  |  worst this month: {worst_28}",
+        font=dict(color=INK_SECONDARY, size=12),
     )
     fig.update_layout(
         title="Shin score trend",
         yaxis=dict(title="shin score (0-3)", tickvals=[0, 1, 2, 3], range=[-0.2, 3.2]),
         height=_HEIGHT,
     )
-    return fig
+    return _apply_theme(fig)
 
 
 def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
@@ -119,6 +295,8 @@ def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
             x=readiness_df["date"],
             y=readiness_df["slj_best_m"],
             mode="lines+markers",
+            line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
+            marker=dict(color=CAT_BLUE, size=7),
             name="SLJ best",
         )
     )
@@ -127,7 +305,7 @@ def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
             x=readiness_df["date"],
             y=readiness_df["rolling_best_m"],
             mode="lines",
-            line=dict(color="grey", dash="dash"),
+            line=dict(color=INK_SECONDARY, dash="dash", width=_LINE_WIDTH_SECONDARY),
             name="rolling 2-week best",
         )
     )
@@ -138,7 +316,11 @@ def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
                 x=flagged["date"],
                 y=flagged["slj_best_m"],
                 mode="markers",
-                marker=dict(color="firebrick", size=10),
+                marker=dict(
+                    color=STATUS_CRITICAL,
+                    size=10,
+                    line=dict(color=INK_PRIMARY, width=1),
+                ),
                 name="low-readiness day",
             )
         )
@@ -150,7 +332,7 @@ def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
     xrange = _single_point_xrange(readiness_df["date"])
     if xrange:
         fig.update_xaxes(range=xrange)
-    return fig
+    return _apply_theme(fig)
 
 
 def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]:
@@ -165,16 +347,34 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
             "Daily training load (session RPE x duration)",
             "Acute:Chronic Workload Ratio (7d / 28d)",
         ],
-        vertical_spacing=0.12,
+        vertical_spacing=0.14,
     )
     fig.add_trace(
         go.Bar(
-            x=daily_load.index,
-            y=daily_load.values,
-            marker_color="steelblue",
-            name="load",
+            x=daily_load.index, y=daily_load.values, marker_color=CAT_BLUE, name="load"
         ),
         row=1,
+        col=1,
+    )
+
+    # A dark "halo" line under the bright one keeps it legible over every
+    # color in the gradient behind it, not just some of them. Added before
+    # the gradient bands below: Plotly's add_hrect(row=, col=) silently
+    # no-ops if that subplot has no trace in it yet at call time, so a row's
+    # first trace has to exist before shapes can target it -- layer="below"
+    # on the bands still keeps them rendering behind these lines regardless
+    # of add order.
+    fig.add_trace(
+        go.Scatter(
+            x=acwr_df["date"],
+            y=acwr_df["acwr"],
+            mode="lines",
+            line=dict(color=SURFACE, width=_LINE_WIDTH + 3),
+            opacity=0.55,
+            hoverinfo="skip",
+            showlegend=False,
+        ),
+        row=2,
         col=1,
     )
     fig.add_trace(
@@ -182,40 +382,65 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
             x=acwr_df["date"],
             y=acwr_df["acwr"],
             mode="lines",
-            line=dict(color="darkorange"),
+            line=dict(color=INK_PRIMARY, width=_LINE_WIDTH),
             name="ACWR",
         ),
         row=2,
         col=1,
     )
-    fig.add_hrect(
-        y0=0.8,
-        y1=1.3,
-        fillcolor="green",
-        opacity=0.1,
-        line_width=0,
+
+    # Continuous risk gradient rather than one flat "safer" band: good
+    # (0.8-1.3) fading out to warning/serious/critical on both sides --
+    # undertraining and overreaching are both real, just not equally severe.
+    acwr_y0 = min(0.0, float(acwr_df["acwr"].min()) - 0.1)
+    acwr_y1 = max(2.0, float(acwr_df["acwr"].max()) + 0.1)
+    _gradient_bands(
+        fig,
+        acwr_y0,
+        acwr_y1,
+        stops=[
+            (acwr_y0, STATUS_WARNING),
+            (0.8, STATUS_GOOD),
+            (1.3, STATUS_GOOD),
+            (1.6, STATUS_SERIOUS),
+            (max(2.0, acwr_y1), STATUS_CRITICAL),
+        ],
         row=2,
         col=1,
-        annotation_text="typical 'safer' band",
-        annotation_position="top left",
+    )
+    fig.add_annotation(
+        xref="paper",
+        yref="y2",
+        x=0,
+        y=1.05,
+        showarrow=False,
+        align="left",
+        xanchor="left",
+        text="green = typical safer band (0.8-1.3)",
+        font=dict(color=INK_SECONDARY, size=11),
     )
     fig.update_yaxes(title_text="load (a.u.)", row=1, col=1)
     fig.update_yaxes(title_text="ACWR", row=2, col=1)
     fig.update_layout(height=_HEIGHT_TALL, showlegend=False)
-    return fig
+    return _apply_theme(fig)
 
 
 def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
-    """Per-session execution score (0-3) over time, with a 7-day rolling average."""
+    """Per-session execution score (0 critical -> 3 good background bands), with a 7-day rolling average."""
     if df.empty:
         return None
     fig = go.Figure()
+    _status_bands(fig, -0.2, 3.2, reverse=True)
     fig.add_trace(
         go.Scatter(
             x=df["date"],
             y=df["execution_score"],
             mode="markers",
-            marker=dict(color="steelblue", opacity=0.6),
+            marker=dict(
+                color=INK_PRIMARY,
+                size=9,
+                line=dict(color=SURFACE, width=1),
+            ),
             name="session",
         )
     )
@@ -224,7 +449,7 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
             x=df["date"],
             y=df["execution_score_7d_avg"],
             mode="lines",
-            line=dict(color="darkorange"),
+            line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
             name="7-day avg",
         )
     )
@@ -235,7 +460,7 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
         ),
         height=_HEIGHT,
     )
-    return fig
+    return _apply_theme(fig)
 
 
 def plot_kpi_trend(kpi_df: pd.DataFrame, test: str) -> Optional[go.Figure]:
@@ -247,23 +472,43 @@ def plot_kpi_trend(kpi_df: pd.DataFrame, test: str) -> Optional[go.Figure]:
         return None
     fig = go.Figure()
     fig.add_trace(
-        go.Scatter(x=df["date"], y=df["value"], mode="lines+markers", name=test)
+        go.Scatter(
+            x=df["date"],
+            y=df["value"],
+            mode="lines+markers",
+            line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
+            marker=dict(color=CAT_BLUE, size=8),
+            name=test,
+        )
     )
     fig.update_layout(title=f"KPI trend: {test}", yaxis_title="value", height=_HEIGHT)
     _shade_blocks(fig, df["date"].min(), df["date"].max())
     xrange = _single_point_xrange(df["date"])
     if xrange:
         fig.update_xaxes(range=xrange)
-    return fig
+    return _apply_theme(fig)
 
 
 def plot_weekly_sprint_volume(volume_check_df: pd.DataFrame) -> Optional[go.Figure]:
-    """Per-session high-intensity sprint distance vs. the 150-250m guideline band."""
+    """Per-session high-intensity sprint distance vs. the 150-250m guideline band -- in/out of range is a status, not an identity."""
     if volume_check_df.empty:
         return None
     low, high = config.SPRINT_VOLUME_RANGE_M
-    colors = volume_check_df["in_range"].map({True: "steelblue", False: "firebrick"})
+    colors = volume_check_df["in_range"].map(
+        {True: STATUS_GOOD, False: STATUS_CRITICAL}
+    )
     fig = go.Figure()
+    fig.add_hrect(
+        y0=low,
+        y1=high,
+        fillcolor=STATUS_GOOD,
+        opacity=0.28,
+        line_width=0,
+        layer="below",
+        annotation_text=f"guideline ({low}-{high}m)",
+        annotation_position="top left",
+        annotation_font_color=INK_SECONDARY,
+    )
     fig.add_trace(
         go.Bar(
             x=volume_check_df["date"],
@@ -272,22 +517,13 @@ def plot_weekly_sprint_volume(volume_check_df: pd.DataFrame) -> Optional[go.Figu
             name="distance",
         )
     )
-    fig.add_hrect(
-        y0=low,
-        y1=high,
-        fillcolor="green",
-        opacity=0.1,
-        line_width=0,
-        annotation_text=f"guideline ({low}-{high}m)",
-        annotation_position="top left",
-    )
     fig.update_layout(
         title="Sprint high-intensity volume per session",
         yaxis_title="distance (m)",
         height=_HEIGHT,
         showlegend=False,
     )
-    return fig
+    return _apply_theme(fig)
 
 
 def plot_sprint_pr_trend(
@@ -310,7 +546,7 @@ def plot_sprint_pr_trend(
             x=df["date"],
             y=df["time_s"],
             mode="markers",
-            marker=dict(opacity=0.5),
+            marker=dict(color=CAT_BLUE, opacity=0.85, size=8),
             name="reps",
         )
     )
@@ -319,7 +555,8 @@ def plot_sprint_pr_trend(
             x=df["date"],
             y=running_best,
             mode="lines+markers",
-            line=dict(color="firebrick"),
+            line=dict(color=CAT_ORANGE, width=_LINE_WIDTH),
+            marker=dict(color=CAT_ORANGE, size=8),
             name="running best",
         )
     )
@@ -331,4 +568,4 @@ def plot_sprint_pr_trend(
     xrange = _single_point_xrange(df["date"])
     if xrange:
         fig.update_xaxes(range=xrange)
-    return fig
+    return _apply_theme(fig)
