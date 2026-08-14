@@ -34,7 +34,7 @@ _HEIGHT_TALL = 750
 # --- Dark theme (dataviz skill's references/palette.md, dark column) ------
 
 SURFACE = "#1a1a19"
-INK_PRIMARY = "#ffffff"
+INK_PRIMARY = "#db86cd"
 INK_SECONDARY = "#c3c2b7"
 INK_MUTED = "#898781"
 GRIDLINE = "#2c2c2a"
@@ -42,21 +42,20 @@ AXIS_LINE = "#383835"
 FONT_FAMILY = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 
 # Categorical, fixed order -- used for series identity, never for good/bad state.
-CAT_BLUE = "#24bbd6"
-CAT_ORANGE = "#d47419"
-CAT_AQUA = "#16a36d"
-CAT_VIOLET = "#6959df"
+CAT_BLUE = "#2283d3"
+CAT_ORANGE = "#da8618"
+CAT_AQUA = "#17ad80"
+CAT_VIOLET = "#b34ddb"
 
 # Status, reserved -- used only when a series/band means good->bad, never for
 # plain series identity (dataviz skill's collision rule).
-STATUS_GOOD = "#0ca30c"
-STATUS_WARNING = "#fab219"
-STATUS_SERIOUS = "#ec835a"
-STATUS_CRITICAL = "#d03b3b"
-_STATUS_RAMP = (STATUS_GOOD, STATUS_WARNING, STATUS_SERIOUS, STATUS_CRITICAL)
+STATUS_GOOD = "#27c1f5"
+STATUS_WARNING = "#dbf22c"
+STATUS_SERIOUS = "#e8ad23"
+STATUS_CRITICAL = "#de3210"
 
-_LINE_WIDTH = 3.5
-_LINE_WIDTH_SECONDARY = 3
+_LINE_WIDTH = 3
+_LINE_WIDTH_SECONDARY = 2.5
 
 
 def _apply_theme(fig: go.Figure) -> go.Figure:
@@ -94,34 +93,6 @@ def _apply_theme(fig: go.Figure) -> go.Figure:
         if ann.font.color is None:
             ann.font.color = INK_SECONDARY
     return fig
-
-
-def _status_bands(
-    fig: go.Figure,
-    y0: float,
-    y1: float,
-    reverse: bool = False,
-    row: Optional[int] = None,
-    col: Optional[int] = None,
-) -> None:
-    """
-    Four stacked background bands from y0 to y1 on the good->critical status
-    ramp (or critical->good if reverse=True), for a bounded score where low
-    and high ends have a fixed good/bad meaning (shin score, execution score).
-    """
-    colors = _STATUS_RAMP[::-1] if reverse else _STATUS_RAMP
-    step = (y1 - y0) / len(colors)
-    kwargs = {"row": row, "col": col or 1} if row is not None else {}
-    for i, color in enumerate(colors):
-        fig.add_hrect(
-            y0=y0 + i * step,
-            y1=y0 + (i + 1) * step,
-            fillcolor=color,
-            opacity=0.32,
-            line_width=0,
-            layer="below",
-            **kwargs,
-        )
 
 
 def _lerp_hex(c1: str, c2: str, t: float) -> str:
@@ -239,13 +210,23 @@ def plot_shin_trend(shin_series: pd.Series) -> Optional[go.Figure]:
     worst_28 = int(daily.rolling("28D", min_periods=1).max().iloc[-1])
 
     fig = go.Figure()
-    _status_bands(fig, -0.2, 3.2)
+    _gradient_bands(
+        fig,
+        -0.2,
+        3.2,
+        stops=[
+            (0, STATUS_GOOD),
+            (1, STATUS_WARNING),
+            (2, STATUS_SERIOUS),
+            (3, STATUS_CRITICAL),
+        ],
+    )
     fig.add_trace(
         go.Scatter(
             x=shin_series.index,
             y=shin_series.values,
             mode="markers",
-            marker=dict(color=INK_PRIMARY, size=9, line=dict(color=SURFACE, width=1)),
+            marker=dict(color=INK_PRIMARY, size=5, line=dict(color=SURFACE, width=1)),
             name="logged score",
         )
     )
@@ -254,7 +235,7 @@ def plot_shin_trend(shin_series: pd.Series) -> Optional[go.Figure]:
             x=rolling_7_avg.index,
             y=rolling_7_avg.values,
             mode="lines",
-            line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
+            line=dict(color=INK_SECONDARY, width=_LINE_WIDTH),
             name="7-day avg",
         )
     )
@@ -296,7 +277,7 @@ def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
             y=readiness_df["slj_best_m"],
             mode="lines+markers",
             line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
-            marker=dict(color=CAT_BLUE, size=7),
+            marker=dict(color=CAT_BLUE, size=6),
             name="SLJ best",
         )
     )
@@ -318,7 +299,7 @@ def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
                 mode="markers",
                 marker=dict(
                     color=STATUS_CRITICAL,
-                    size=10,
+                    size=7,
                     line=dict(color=INK_PRIMARY, width=1),
                 ),
                 name="low-readiness day",
@@ -382,7 +363,7 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
             x=acwr_df["date"],
             y=acwr_df["acwr"],
             mode="lines",
-            line=dict(color=INK_PRIMARY, width=_LINE_WIDTH),
+            line=dict(color=INK_SECONDARY, width=_LINE_WIDTH),
             name="ACWR",
         ),
         row=2,
@@ -417,7 +398,7 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
         align="left",
         xanchor="left",
         text="green = typical safer band (0.8-1.3)",
-        font=dict(color=INK_SECONDARY, size=11),
+        font=dict(color=INK_PRIMARY, size=11),
     )
     fig.update_yaxes(title_text="load (a.u.)", row=1, col=1)
     fig.update_yaxes(title_text="ACWR", row=2, col=1)
@@ -430,7 +411,17 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
     if df.empty:
         return None
     fig = go.Figure()
-    _status_bands(fig, -0.2, 3.2, reverse=True)
+    _gradient_bands(
+        fig,
+        -0.2,
+        3.2,
+        stops=[
+            (0, STATUS_CRITICAL),
+            (1, STATUS_SERIOUS),
+            (2, STATUS_WARNING),
+            (3, STATUS_GOOD),
+        ],
+    )
     fig.add_trace(
         go.Scatter(
             x=df["date"],
@@ -438,7 +429,7 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
             mode="markers",
             marker=dict(
                 color=INK_PRIMARY,
-                size=9,
+                size=5,
                 line=dict(color=SURFACE, width=1),
             ),
             name="session",
@@ -449,7 +440,7 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
             x=df["date"],
             y=df["execution_score_7d_avg"],
             mode="lines",
-            line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
+            line=dict(color=INK_SECONDARY, width=_LINE_WIDTH),
             name="7-day avg",
         )
     )
@@ -502,7 +493,7 @@ def plot_weekly_sprint_volume(volume_check_df: pd.DataFrame) -> Optional[go.Figu
         y0=low,
         y1=high,
         fillcolor=STATUS_GOOD,
-        opacity=0.28,
+        opacity=0.32,
         line_width=0,
         layer="below",
         annotation_text=f"guideline ({low}-{high}m)",

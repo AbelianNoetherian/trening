@@ -782,26 +782,30 @@ def weekly_summary(
 
 def sprint_volume_check(sprint_full: pd.DataFrame) -> pd.DataFrame:
     """
-    Total high-intensity sprint distance per session (for SPEED_SESSION_TYPES
-    only), flagged against the program's 150-250m per-session ceiling
-    (Section 4). Jump entries (no distance_m) are naturally excluded.
+    Total high-intensity sprint distance per day (for SPEED_SESSION_TYPES
+    only), flagged against the program's 150-250m per-day ceiling (Section
+    4). Grouped by date rather than session_id: a single physical session
+    occasionally gets logged as two rows under different session_type codes
+    (e.g. accels finished off with hill accels, logged as ACC-1 + ACC-H) --
+    the guideline is a per-day volume target, so those need to be summed
+    together rather than each judged as its own under-volume session. Jump
+    entries (no distance_m) are naturally excluded.
     """
     df = sprint_full[sprint_full["session_type"].isin(config.SPEED_SESSION_TYPES)]
     df = df[df["distance_m"].notna()]
     if df.empty:
         return pd.DataFrame(
             columns=[
-                "session_id",
                 "date",
                 "session_type",
                 "total_distance_m",
                 "in_range",
             ]
         )
-    grouped = df.groupby(["session_id", "date", "session_type"], as_index=False)[
-        "distance_m"
-    ].sum()
-    grouped = grouped.rename(columns={"distance_m": "total_distance_m"})
+    grouped = df.groupby("date", as_index=False).agg(
+        total_distance_m=("distance_m", "sum"),
+        session_type=("session_type", lambda s: "+".join(sorted(set(s)))),
+    )
     low, high = config.SPRINT_VOLUME_RANGE_M
     grouped["in_range"] = grouped["total_distance_m"].between(low, high)
     return grouped.sort_values("date")
