@@ -182,6 +182,27 @@ def build_context(tables: dict) -> dict:
         today,
     )
 
+    # Block/year recaps: only non-None while inside config.RECAP_WINDOW_DAYS
+    # of the *next* block/year's first logged session (see metrics.block_recap).
+    block_recap = metrics.block_recap(
+        sessions_df,
+        sprint_full,
+        bike_full,
+        strength_full,
+        tables["weekly_review"],
+        tables["daily_log"],
+        today,
+    )
+    year_recap = metrics.year_recap(
+        sessions_df,
+        sprint_full,
+        bike_full,
+        strength_full,
+        tables["weekly_review"],
+        tables["daily_log"],
+        today,
+    )
+
     e1rm_by_exercise = {s["exercise"]: s["latest_e1rm"] for s in strength_sections}
     today_plan = block_a_plan.todays_plan(
         sessions_df,
@@ -208,6 +229,8 @@ def build_context(tables: dict) -> dict:
         "current_block": metrics.infer_block(pd.Timestamp.now()),
         "today_plan": today_plan,
         "weekly_summary": weekly_summary,
+        "block_recap": block_recap,
+        "year_recap": year_recap,
         "unknown_exercises": unknown_exercises,
         "stub_sessions_df": stub_sessions_df,
         "shin_alert": shin_alert,

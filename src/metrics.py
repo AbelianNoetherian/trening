@@ -703,6 +703,59 @@ def weekly_adherence(sessions_df: pd.DataFrame) -> pd.DataFrame:
 # --- Weekly summary (Overview tab) ---------------------------------------
 
 
+def _range_totals(
+    sessions_df: pd.DataFrame,
+    sprint_full: pd.DataFrame,
+    bike_full: pd.DataFrame,
+    strength_full: pd.DataFrame,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+) -> dict:
+    """
+    Shared rollup (session count, execution score, sprint distance, bike
+    distance/duration, strength volume load incl. by-main-lift breakdown)
+    over an arbitrary inclusive [start, end] date range. Factored out of
+    weekly_summary() so block_recap()/year_recap() get the same totals logic
+    over a block/year span instead of one ISO week.
+    """
+
+    def _in_range(df: pd.DataFrame) -> pd.DataFrame:
+        df = df.dropna(subset=["date"])
+        return df[(df["date"] >= start) & (df["date"] <= end)]
+
+    range_sessions = _in_range(sessions_df)
+    range_sprint = _in_range(sprint_full)
+    range_bike = _in_range(bike_full)
+    range_strength = _in_range(strength_full)
+
+    exec_scores = range_sessions["execution_score"].dropna()
+
+    volume = range_strength["load_kg"] * range_strength["reps"]
+    volume_by_exercise = (
+        pd.DataFrame({"exercise": range_strength["exercise"], "volume": volume})
+        .dropna(subset=["volume"])
+        .groupby("exercise")["volume"]
+        .sum()
+    )
+    volume_by_main_lift = {
+        exercise: float(volume_by_exercise[exercise])
+        for exercise in config.MAIN_LIFTS
+        if exercise in volume_by_exercise.index
+    }
+
+    return {
+        "n_sessions": len(range_sessions),
+        "avg_execution_score": float(exec_scores.mean())
+        if not exec_scores.empty
+        else None,
+        "total_sprint_distance_m": float(range_sprint["distance_m"].sum(skipna=True)),
+        "total_bike_distance_km": float(range_bike["distance_km"].sum(skipna=True)),
+        "total_bike_duration_min": float(range_bike["duration_min"].sum(skipna=True)),
+        "total_volume_kg": float(volume.sum(skipna=True)),
+        "volume_by_main_lift": volume_by_main_lift,
+    }
+
+
 def weekly_summary(
     sessions_df: pd.DataFrame,
     sprint_full: pd.DataFrame,
@@ -731,29 +784,7 @@ def weekly_summary(
     week_start = today - pd.Timedelta(days=today.weekday())
     week_end = week_start + pd.Timedelta(days=6)
 
-    def _in_week(df: pd.DataFrame) -> pd.DataFrame:
-        df = df.dropna(subset=["date"])
-        return df[(df["date"] >= week_start) & (df["date"] <= week_end)]
-
-    week_sessions = _in_week(sessions_df)
-    week_sprint = _in_week(sprint_full)
-    week_bike = _in_week(bike_full)
-    week_strength = _in_week(strength_full)
-
-    exec_scores = week_sessions["execution_score"].dropna()
-
-    volume = week_strength["load_kg"] * week_strength["reps"]
-    volume_by_exercise = (
-        pd.DataFrame({"exercise": week_strength["exercise"], "volume": volume})
-        .dropna(subset=["volume"])
-        .groupby("exercise")["volume"]
-        .sum()
-    )
-    volume_by_main_lift = {
-        exercise: float(volume_by_exercise[exercise])
-        for exercise in config.MAIN_LIFTS
-        if exercise in volume_by_exercise.index
-    }
+    totals = _range_totals(sessions_df, sprint_full, bike_full, strength_full, week_start, week_end)
 
     review_row = (
         weekly_review_df[weekly_review_df["week_start"] == week_start]
@@ -767,16 +798,183 @@ def weekly_summary(
     return {
         "week_start": week_start,
         "week_end": week_end,
-        "n_sessions": len(week_sessions),
-        "avg_execution_score": float(exec_scores.mean())
-        if not exec_scores.empty
-        else None,
-        "total_sprint_distance_m": float(week_sprint["distance_m"].sum(skipna=True)),
-        "total_bike_distance_km": float(week_bike["distance_km"].sum(skipna=True)),
-        "total_bike_duration_min": float(week_bike["duration_min"].sum(skipna=True)),
-        "total_volume_kg": float(volume.sum(skipna=True)),
-        "volume_by_main_lift": volume_by_main_lift,
         "subjective_score": subjective_score,
+        **totals,
+    }
+
+
+# --- Block / year recaps (Overview tab) -----------------------------------
+
+
+def _completed_and_next_span(
+    sessions_df: pd.DataFrame, key_col: str
+) -> Optional[tuple]:
+    """
+    Group sessions_df by `key_col` ("block" or a year-derived column),
+    ordered by each group's earliest logged date -- not by a fixed
+    calendar/config ordering, since the `block` column logged per session is
+    the authoritative source (config.BLOCK_CALENDAR is only an approximate
+    fallback -- see infer_block). Returns
+    (completed_key, completed_start, completed_end, next_key, next_start), or
+    None if fewer than two distinct values have been logged yet.
+    """
+    df = sessions_df.dropna(subset=["date", key_col])
+    df = df[df[key_col].astype(str).str.len() > 0]
+    if df.empty:
+        return None
+    spans = df.groupby(key_col)["date"].agg(["min", "max"]).sort_values("min")
+    if len(spans) < 2:
+        return None
+    completed_key = spans.index[-2]
+    next_key = spans.index[-1]
+    return (
+        completed_key,
+        spans.loc[completed_key, "min"],
+        spans.loc[completed_key, "max"],
+        next_key,
+        spans.loc[next_key, "min"],
+    )
+
+
+def _recap_stats(
+    sessions_df: pd.DataFrame,
+    sprint_full: pd.DataFrame,
+    bike_full: pd.DataFrame,
+    strength_full: pd.DataFrame,
+    weekly_review_df: pd.DataFrame,
+    daily_log_df: pd.DataFrame,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+) -> dict:
+    """
+    _range_totals() plus the extra fields a recap (as opposed to the live
+    "this week" panel) wants: average subjective/sleep score across the
+    whole span, the worst shin score logged, and sprint/jump PR boards
+    computed only from reps logged in [start, end] -- i.e. bests actually set
+    during that block/year, not lifetime bests.
+    """
+    totals = _range_totals(sessions_df, sprint_full, bike_full, strength_full, start, end)
+
+    review_scores = (
+        weekly_review_df[
+            (weekly_review_df["week_start"] >= start)
+            & (weekly_review_df["week_start"] <= end)
+        ]["score"].dropna()
+        if not weekly_review_df.empty
+        else pd.Series(dtype=float)
+    )
+
+    sleep_scores = (
+        daily_log_df[
+            daily_log_df["date"].notna()
+            & (daily_log_df["date"] >= start)
+            & (daily_log_df["date"] <= end)
+        ]["sleep_score"].dropna()
+        if daily_log_df is not None and not daily_log_df.empty
+        else pd.Series(dtype=float)
+    )
+
+    shin_series = daily_shin_series(daily_log_df, sessions_df)
+    period_shin = shin_series[(shin_series.index >= start) & (shin_series.index <= end)]
+
+    range_sprint = sprint_full.dropna(subset=["date"])
+    range_sprint = range_sprint[
+        (range_sprint["date"] >= start) & (range_sprint["date"] <= end)
+    ]
+
+    return {
+        **totals,
+        "avg_subjective_score": float(review_scores.mean())
+        if not review_scores.empty
+        else None,
+        "avg_sleep_score": float(sleep_scores.mean()) if not sleep_scores.empty else None,
+        "worst_shin_score": int(period_shin.max()) if not period_shin.empty else None,
+        "sprint_pr_board": sprint_pr_board(range_sprint),
+        "jump_pr_board": jump_pr_board(range_sprint),
+    }
+
+
+def block_recap(
+    sessions_df: pd.DataFrame,
+    sprint_full: pd.DataFrame,
+    bike_full: pd.DataFrame,
+    strength_full: pd.DataFrame,
+    weekly_review_df: pd.DataFrame,
+    daily_log_df: pd.DataFrame,
+    today: Optional[pd.Timestamp] = None,
+) -> Optional[dict]:
+    """
+    Recap of the most recently completed program block (by sessions.block),
+    surfaced for config.RECAP_WINDOW_DAYS after the first session of the
+    *next* block is logged -- that first next-block session is the trigger,
+    not a fixed calendar date, since block transitions are self-reported and
+    don't happen on a schedule. Returns None if fewer than two blocks have
+    been logged yet, or the window has passed.
+    """
+    today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
+    span = _completed_and_next_span(sessions_df, "block")
+    if span is None:
+        return None
+    completed_block, start, end, next_block, trigger_date = span
+    age_days = (today - trigger_date).days
+    if age_days < 0 or age_days > config.RECAP_WINDOW_DAYS:
+        return None
+
+    stats = _recap_stats(
+        sessions_df, sprint_full, bike_full, strength_full, weekly_review_df, daily_log_df, start, end
+    )
+    return {
+        "kind": "block",
+        "label": str(completed_block),
+        "triggered_by": str(next_block),
+        "start": start,
+        "end": end,
+        **stats,
+    }
+
+
+def year_recap(
+    sessions_df: pd.DataFrame,
+    sprint_full: pd.DataFrame,
+    bike_full: pd.DataFrame,
+    strength_full: pd.DataFrame,
+    weekly_review_df: pd.DataFrame,
+    daily_log_df: pd.DataFrame,
+    today: Optional[pd.Timestamp] = None,
+) -> Optional[dict]:
+    """Same idea as block_recap(), keyed by calendar year instead of the block column."""
+    today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
+    df = sessions_df.dropna(subset=["date"]).copy()
+    if df.empty:
+        return None
+    df["year"] = df["date"].dt.year
+    span = _completed_and_next_span(df, "year")
+    if span is None:
+        return None
+    completed_year, start, end, next_year, trigger_date = span
+    age_days = (today - trigger_date).days
+    if age_days < 0 or age_days > config.RECAP_WINDOW_DAYS:
+        return None
+
+    year_start = pd.Timestamp(f"{completed_year}-01-01")
+    year_end = pd.Timestamp(f"{completed_year}-12-31")
+    stats = _recap_stats(
+        sessions_df,
+        sprint_full,
+        bike_full,
+        strength_full,
+        weekly_review_df,
+        daily_log_df,
+        year_start,
+        year_end,
+    )
+    return {
+        "kind": "year",
+        "label": str(int(completed_year)),
+        "triggered_by": str(int(next_year)),
+        "start": start,
+        "end": end,
+        **stats,
     }
 
 

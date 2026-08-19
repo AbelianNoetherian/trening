@@ -33,7 +33,11 @@ _HEIGHT_TALL = 750
 
 # --- Dark theme (dataviz skill's references/palette.md, dark column) ------
 
-SURFACE = "#1a1a19"
+# Matches Streamlit's built-in Dark theme backgroundColor exactly (not just a
+# similar dark gray) -- anything else leaves the figure paper reading as a
+# visibly separate, duller "box" floating on the app's actual (blacker)
+# background rather than blending into it.
+SURFACE = "#0e1117"
 INK_PRIMARY = "#db86cd"
 INK_SECONDARY = "#c3c2b7"
 INK_MUTED = "#898781"
@@ -91,7 +95,7 @@ def _apply_theme(fig: go.Figure) -> go.Figure:
     # subplot_titles (make_subplots) land as layout annotations with no color set.
     for ann in fig.layout.annotations or ():
         if ann.font.color is None:
-            ann.font.color = INK_SECONDARY
+            ann.font.color = INK_PRIMARY
     return fig
 
 
@@ -169,7 +173,7 @@ def _shade_blocks(
             line_width=0,
             annotation_text=name,
             annotation_position="top",
-            annotation_font_color=INK_SECONDARY,
+            annotation_font_color=INK_PRIMARY,
             annotation_font_size=10,
             layer="below",
             **kwargs,
@@ -223,15 +227,6 @@ def plot_shin_trend(shin_series: pd.Series) -> Optional[go.Figure]:
     )
     fig.add_trace(
         go.Scatter(
-            x=shin_series.index,
-            y=shin_series.values,
-            mode="markers",
-            marker=dict(color=INK_PRIMARY, size=5, line=dict(color=SURFACE, width=1)),
-            name="logged score",
-        )
-    )
-    fig.add_trace(
-        go.Scatter(
             x=rolling_7_avg.index,
             y=rolling_7_avg.values,
             mode="lines",
@@ -275,9 +270,8 @@ def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
         go.Scatter(
             x=readiness_df["date"],
             y=readiness_df["slj_best_m"],
-            mode="lines+markers",
+            mode="lines",
             line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
-            marker=dict(color=CAT_BLUE, size=6),
             name="SLJ best",
         )
     )
@@ -398,7 +392,7 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
         align="left",
         xanchor="left",
         text="green = typical safer band (0.8-1.3)",
-        font=dict(color=INK_PRIMARY, size=11),
+        font=dict(color=CAT_ORANGE, size=11),
     )
     fig.update_yaxes(title_text="load (a.u.)", row=1, col=1)
     fig.update_yaxes(title_text="ACWR", row=2, col=1)
@@ -425,22 +419,9 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
     fig.add_trace(
         go.Scatter(
             x=df["date"],
-            y=df["execution_score"],
-            mode="markers",
-            marker=dict(
-                color=INK_PRIMARY,
-                size=5,
-                line=dict(color=SURFACE, width=1),
-            ),
-            name="session",
-        )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=df["date"],
             y=df["execution_score_7d_avg"],
             mode="lines",
-            line=dict(color=INK_SECONDARY, width=_LINE_WIDTH),
+            line=dict(color=CAT_VIOLET, width=_LINE_WIDTH),
             name="7-day avg",
         )
     )
@@ -466,9 +447,8 @@ def plot_kpi_trend(kpi_df: pd.DataFrame, test: str) -> Optional[go.Figure]:
         go.Scatter(
             x=df["date"],
             y=df["value"],
-            mode="lines+markers",
+            mode="lines",
             line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
-            marker=dict(color=CAT_BLUE, size=8),
             name=test,
         )
     )
@@ -498,7 +478,7 @@ def plot_weekly_sprint_volume(volume_check_df: pd.DataFrame) -> Optional[go.Figu
         layer="below",
         annotation_text=f"guideline ({low}-{high}m)",
         annotation_position="top left",
-        annotation_font_color=INK_SECONDARY,
+        annotation_font_color=CAT_ORANGE,
     )
     fig.add_trace(
         go.Bar(
@@ -545,9 +525,8 @@ def plot_sprint_pr_trend(
         go.Scatter(
             x=df["date"],
             y=running_best,
-            mode="lines+markers",
-            line=dict(color=CAT_ORANGE, width=_LINE_WIDTH),
-            marker=dict(color=CAT_ORANGE, size=8),
+            mode="lines",
+            line=dict(color=CAT_ORANGE, width=_LINE_WIDTH, shape="hv"),
             name="running best",
         )
     )

@@ -105,6 +105,11 @@ SESSION_FATIGUE_DROPOFF = 0.05  # 5%
 ACUTE_WINDOW_DAYS = 7
 CHRONIC_WINDOW_DAYS = 28
 
+# How long a just-completed block/year recap stays surfaced on the Overview
+# tab, counting from the date of the first session logged for the block/year
+# that follows it (the trigger -- see metrics.block_recap/year_recap).
+RECAP_WINDOW_DAYS = 7
+
 # Exercises where the lifter's own bodyweight moves through the rep in
 # addition to any external load (unlike squat/deadlift/bench, where 1RM
 # convention tracks bar weight only). e1RM for these adds bodyweight to

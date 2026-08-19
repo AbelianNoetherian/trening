@@ -126,7 +126,87 @@ def _render_today(ctx: dict) -> None:
         st.dataframe(logged, hide_index=True)
 
 
+def _render_recap(recap: dict | None, kind_label: str) -> bool:
+    """
+    One recap banner (block or year), shown only while ctx["block_recap"]/
+    ["year_recap"] is non-None -- see metrics.block_recap/year_recap for the
+    config.RECAP_WINDOW_DAYS trigger window. Returns whether it rendered
+    anything, so the caller only adds a divider when a banner is present.
+    """
+    if not recap:
+        return False
+    with st.container(border=True):
+        st.subheader(
+            f"\U0001f4e6 {kind_label} {recap['label']} recap "
+            f"({recap['start']:%b %d} - {recap['end']:%b %d})"
+        )
+        row1 = st.columns(4)
+        row1[0].metric("Sessions logged", recap["n_sessions"])
+        row1[1].metric(
+            "Avg execution score",
+            f"{recap['avg_execution_score']:.1f}/3"
+            if recap["avg_execution_score"] is not None
+            else "no data",
+        )
+        row1[2].metric("Sprint distance", f"{recap['total_sprint_distance_m']:.0f} m")
+        row1[3].metric(
+            "Avg subjective score",
+            f"{recap['avg_subjective_score']:.1f}/10"
+            if recap["avg_subjective_score"] is not None
+            else "not logged",
+        )
+        row2 = st.columns(4)
+        row2[0].metric(
+            "Bike",
+            f"{recap['total_bike_distance_km']:.1f} km",
+            f"{recap['total_bike_duration_min']:.0f} min",
+            delta_color="off",
+        )
+        row2[1].metric(
+            "Total volume lifted", f"{recap['total_volume_kg']:.0f} kg"
+        )
+        row2[2].metric(
+            "Avg sleep score",
+            f"{recap['avg_sleep_score']:.0f}"
+            if recap["avg_sleep_score"] is not None
+            else "no data",
+        )
+        row2[3].metric(
+            "Worst shin score",
+            recap["worst_shin_score"] if recap["worst_shin_score"] is not None else "no data",
+        )
+        if recap["volume_by_main_lift"]:
+            st.caption(
+                "By main lift: "
+                + ", ".join(
+                    f"{ex} {kg:.0f} kg" for ex, kg in recap["volume_by_main_lift"].items()
+                )
+            )
+
+        pr_lines = [
+            f"- {row['exercise']} {row['distance_m']:.0f}m ({row['timing_method']}): {row['best_time_s']:.2f}s"
+            for _, row in recap["sprint_pr_board"].iterrows()
+        ] + [
+            f"- {row['exercise']}: {row['best_jump_m']:.2f}m"
+            for _, row in recap["jump_pr_board"].iterrows()
+        ]
+        if pr_lines:
+            st.caption("Bests set during this span:")
+            st.markdown("\n".join(pr_lines))
+
+        st.caption(
+            f"Showing because {kind_label.lower()} {recap['triggered_by']} has started -- "
+            f"visible for {config.RECAP_WINDOW_DAYS} days from its first logged session."
+        )
+    return True
+
+
 def _render_overview(ctx: dict) -> None:
+    recap_shown = _render_recap(ctx.get("block_recap"), "Block")
+    recap_shown = _render_recap(ctx.get("year_recap"), "Year") or recap_shown
+    if recap_shown:
+        st.divider()
+
     cols = st.columns(5)
     cols[0].metric("Block", ctx.get("current_block") or "unknown")
     cols[1].metric("Shin", ctx["shin_alert"]["note"])
