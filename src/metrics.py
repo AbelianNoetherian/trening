@@ -784,7 +784,9 @@ def weekly_summary(
     week_start = today - pd.Timedelta(days=today.weekday())
     week_end = week_start + pd.Timedelta(days=6)
 
-    totals = _range_totals(sessions_df, sprint_full, bike_full, strength_full, week_start, week_end)
+    totals = _range_totals(
+        sessions_df, sprint_full, bike_full, strength_full, week_start, week_end
+    )
 
     review_row = (
         weekly_review_df[weekly_review_df["week_start"] == week_start]
@@ -806,34 +808,178 @@ def weekly_summary(
 # --- Block / year recaps (Overview tab) -----------------------------------
 
 
-def _completed_and_next_span(
-    sessions_df: pd.DataFrame, key_col: str
-) -> Optional[tuple]:
+def _ordered_spans(sessions_df: pd.DataFrame, key_col: str) -> Optional[pd.DataFrame]:
     """
-    Group sessions_df by `key_col` ("block" or a year-derived column),
-    ordered by each group's earliest logged date -- not by a fixed
-    calendar/config ordering, since the `block` column logged per session is
-    the authoritative source (config.BLOCK_CALENDAR is only an approximate
-    fallback -- see infer_block). Returns
-    (completed_key, completed_start, completed_end, next_key, next_start), or
-    None if fewer than two distinct values have been logged yet.
+    Group sessions_df by `key_col` ("block" or a year-derived column) into
+    (min, max) logged-date spans, ordered by each group's earliest logged
+    date -- not by a fixed calendar/config ordering, since the `block`
+    column logged per session is the authoritative source (config's
+    BLOCK_CALENDAR is only an approximate fallback -- see infer_block).
     """
     df = sessions_df.dropna(subset=["date", key_col])
     df = df[df[key_col].astype(str).str.len() > 0]
     if df.empty:
         return None
-    spans = df.groupby(key_col)["date"].agg(["min", "max"]).sort_values("min")
-    if len(spans) < 2:
+    return df.groupby(key_col)["date"].agg(["min", "max"]).sort_values("min")
+
+
+def _completed_and_next_span(sessions_df: pd.DataFrame, key_col: str) -> Optional[dict]:
+    """
+    The most recently *completed* key (block/year) and the one after it (the
+    recap trigger), plus the key before the completed one, if any -- used for
+    the block-over-block/year-over-year PB comparison in _pb_progress(),
+    which only makes sense once a *prior* completed span also exists (i.e.
+    two full blocks/years logged, not just one). Returns None if fewer than
+    two distinct keys have been logged yet.
+    """
+    spans = _ordered_spans(sessions_df, key_col)
+    if spans is None or len(spans) < 2:
         return None
     completed_key = spans.index[-2]
     next_key = spans.index[-1]
-    return (
-        completed_key,
-        spans.loc[completed_key, "min"],
-        spans.loc[completed_key, "max"],
-        next_key,
-        spans.loc[next_key, "min"],
+    previous_key = spans.index[-3] if len(spans) >= 3 else None
+    return {
+        "completed_key": completed_key,
+        "start": spans.loc[completed_key, "min"],
+        "end": spans.loc[completed_key, "max"],
+        "next_key": next_key,
+        "trigger_date": spans.loc[next_key, "min"],
+        "previous_key": previous_key,
+        "previous_start": spans.loc[previous_key, "min"]
+        if previous_key is not None
+        else None,
+        "previous_end": spans.loc[previous_key, "max"]
+        if previous_key is not None
+        else None,
+    }
+
+
+def _adherence_in_range(
+    sessions_df: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp
+) -> dict:
+    """
+    Completed vs. planned session-slots over [start, end], derived from
+    weekly_adherence()'s per-week coverage of config.WEEKLY_TEMPLATE_
+    CATEGORIES (5 categories/week) rather than a raw session count -- two
+    sessions logged under the same category (or an unfilled auto-stub)
+    shouldn't inflate/deflate the score. A week is counted if any part of it
+    overlaps [start, end] (its full 5-slot quota still counts, matching
+    weekly_adherence() treating in-progress weeks the same as complete ones).
+    """
+    adherence_df = weekly_adherence(sessions_df)
+    if adherence_df.empty:
+        return {"completed": 0, "planned": 0, "pct": None}
+    week_start = pd.to_datetime(adherence_df["week"])
+    week_end = week_start + pd.Timedelta(days=6)
+    in_range = adherence_df[(week_end >= start) & (week_start <= end)]
+    if in_range.empty:
+        return {"completed": 0, "planned": 0, "pct": None}
+    n_categories = len(config.WEEKLY_TEMPLATE_CATEGORIES)
+    planned = n_categories * len(in_range)
+    completed = sum(
+        n_categories - len(missing) for missing in in_range["missing_categories"]
     )
+    return {
+        "completed": completed,
+        "planned": planned,
+        "pct": 100.0 * completed / planned if planned else None,
+    }
+
+
+def _e1rm_progress_in_range(
+    strength_full: pd.DataFrame,
+    daily_log_df: pd.DataFrame,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+) -> dict:
+    """
+    e1RM change per config.MAIN_LIFTS across [start, end]: first vs. last
+    logged e1RM within the span (whichever dates actually have logged sets --
+    not literally week 1 vs. the final week, since training doesn't always
+    land neatly on the block's first/last calendar week). Lifts with fewer
+    than two logged sets in the span are omitted -- nothing to diff.
+    """
+    progress = {}
+    for exercise in config.MAIN_LIFTS:
+        e1rm_df = e1rm_trend(strength_full, exercise, daily_log_df)
+        e1rm_df = e1rm_df[(e1rm_df["date"] >= start) & (e1rm_df["date"] <= end)]
+        if len(e1rm_df) < 2:
+            continue
+        first_kg = float(e1rm_df["e1rm"].iloc[0])
+        last_kg = float(e1rm_df["e1rm"].iloc[-1])
+        progress[exercise] = {
+            "first_date": e1rm_df["date"].iloc[0],
+            "first_kg": first_kg,
+            "last_date": e1rm_df["date"].iloc[-1],
+            "last_kg": last_kg,
+            "delta_kg": last_kg - first_kg,
+        }
+    return progress
+
+
+def _pb_progress(
+    sprint_full: pd.DataFrame,
+    previous_start: pd.Timestamp,
+    previous_end: pd.Timestamp,
+    current_start: pd.Timestamp,
+    current_end: pd.Timestamp,
+) -> dict:
+    """
+    Sprint-time and jump PBs set during the just-completed span vs. the span
+    before it -- matched by (exercise, distance_m, timing_method) for
+    sprints and by exercise for jumps, and only where a PB exists in *both*
+    spans (an exercise only attempted in one of the two has nothing to diff
+    against). delta_s is negative for a faster/improved time; delta_m is
+    positive for a longer/higher jump.
+    """
+
+    def _slice(
+        df: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp
+    ) -> pd.DataFrame:
+        d = df.dropna(subset=["date"])
+        return d[(d["date"] >= start) & (d["date"] <= end)]
+
+    previous_sprint = _slice(sprint_full, previous_start, previous_end)
+    current_sprint = _slice(sprint_full, current_start, current_end)
+
+    previous_board = sprint_pr_board(previous_sprint).set_index(
+        ["exercise", "distance_m", "timing_method"]
+    )
+    current_board = sprint_pr_board(current_sprint).set_index(
+        ["exercise", "distance_m", "timing_method"]
+    )
+    sprint_progress = [
+        {
+            "exercise": exercise,
+            "distance_m": distance_m,
+            "timing_method": timing_method,
+            "previous_best_s": float(previous_board.loc[key, "best_time_s"]),
+            "current_best_s": float(current_board.loc[key, "best_time_s"]),
+            "delta_s": float(
+                current_board.loc[key, "best_time_s"]
+                - previous_board.loc[key, "best_time_s"]
+            ),
+        }
+        for key in current_board.index.intersection(previous_board.index)
+        for exercise, distance_m, timing_method in [key]
+    ]
+
+    previous_jump = jump_pr_board(previous_sprint).set_index("exercise")
+    current_jump = jump_pr_board(current_sprint).set_index("exercise")
+    jump_progress = [
+        {
+            "exercise": exercise,
+            "previous_best_m": float(previous_jump.loc[exercise, "best_jump_m"]),
+            "current_best_m": float(current_jump.loc[exercise, "best_jump_m"]),
+            "delta_m": float(
+                current_jump.loc[exercise, "best_jump_m"]
+                - previous_jump.loc[exercise, "best_jump_m"]
+            ),
+        }
+        for exercise in current_jump.index.intersection(previous_jump.index)
+    ]
+
+    return {"sprint": sprint_progress, "jump": jump_progress}
 
 
 def _recap_stats(
@@ -849,11 +995,14 @@ def _recap_stats(
     """
     _range_totals() plus the extra fields a recap (as opposed to the live
     "this week" panel) wants: average subjective/sleep score across the
-    whole span, the worst shin score logged, and sprint/jump PR boards
-    computed only from reps logged in [start, end] -- i.e. bests actually set
-    during that block/year, not lifetime bests.
+    whole span, the worst shin score logged, sprint/jump PR boards computed
+    only from reps logged in [start, end] (bests actually set during that
+    block/year, not lifetime bests), adherence to the weekly template, and
+    e1RM progress for the main lifts across the span.
     """
-    totals = _range_totals(sessions_df, sprint_full, bike_full, strength_full, start, end)
+    totals = _range_totals(
+        sessions_df, sprint_full, bike_full, strength_full, start, end
+    )
 
     review_scores = (
         weekly_review_df[
@@ -875,7 +1024,15 @@ def _recap_stats(
     )
 
     shin_series = daily_shin_series(daily_log_df, sessions_df)
-    period_shin = shin_series[(shin_series.index >= start) & (shin_series.index <= end)]
+    # An empty shin_series still has a usable dtype but a plain RangeIndex
+    # rather than a DatetimeIndex (see daily_shin_series), which isn't
+    # comparable to Timestamps -- skip the range filter rather than raising
+    # when no shin score has ever been logged.
+    period_shin = (
+        shin_series[(shin_series.index >= start) & (shin_series.index <= end)]
+        if not shin_series.empty
+        else shin_series
+    )
 
     range_sprint = sprint_full.dropna(subset=["date"])
     range_sprint = range_sprint[
@@ -887,10 +1044,16 @@ def _recap_stats(
         "avg_subjective_score": float(review_scores.mean())
         if not review_scores.empty
         else None,
-        "avg_sleep_score": float(sleep_scores.mean()) if not sleep_scores.empty else None,
+        "avg_sleep_score": float(sleep_scores.mean())
+        if not sleep_scores.empty
+        else None,
         "worst_shin_score": int(period_shin.max()) if not period_shin.empty else None,
         "sprint_pr_board": sprint_pr_board(range_sprint),
         "jump_pr_board": jump_pr_board(range_sprint),
+        "adherence": _adherence_in_range(sessions_df, start, end),
+        "e1rm_progress": _e1rm_progress_in_range(
+            strength_full, daily_log_df, start, end
+        ),
     }
 
 
@@ -909,26 +1072,49 @@ def block_recap(
     *next* block is logged -- that first next-block session is the trigger,
     not a fixed calendar date, since block transitions are self-reported and
     don't happen on a schedule. Returns None if fewer than two blocks have
-    been logged yet, or the window has passed.
+    been logged yet, or the window has passed. "pb_progress" is None until a
+    *third* block has been logged (i.e. two full blocks completed) -- there's
+    nothing to compare the just-completed block's PBs against otherwise.
     """
     today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
     span = _completed_and_next_span(sessions_df, "block")
     if span is None:
         return None
-    completed_block, start, end, next_block, trigger_date = span
-    age_days = (today - trigger_date).days
+    age_days = (today - span["trigger_date"]).days
     if age_days < 0 or age_days > config.RECAP_WINDOW_DAYS:
         return None
 
     stats = _recap_stats(
-        sessions_df, sprint_full, bike_full, strength_full, weekly_review_df, daily_log_df, start, end
+        sessions_df,
+        sprint_full,
+        bike_full,
+        strength_full,
+        weekly_review_df,
+        daily_log_df,
+        span["start"],
+        span["end"],
+    )
+    pb_progress = (
+        _pb_progress(
+            sprint_full,
+            span["previous_start"],
+            span["previous_end"],
+            span["start"],
+            span["end"],
+        )
+        if span["previous_key"] is not None
+        else None
     )
     return {
         "kind": "block",
-        "label": str(completed_block),
-        "triggered_by": str(next_block),
-        "start": start,
-        "end": end,
+        "label": str(span["completed_key"]),
+        "triggered_by": str(span["next_key"]),
+        "previous_label": str(span["previous_key"])
+        if span["previous_key"] is not None
+        else None,
+        "start": span["start"],
+        "end": span["end"],
+        "pb_progress": pb_progress,
         **stats,
     }
 
@@ -951,13 +1137,22 @@ def year_recap(
     span = _completed_and_next_span(df, "year")
     if span is None:
         return None
-    completed_year, start, end, next_year, trigger_date = span
-    age_days = (today - trigger_date).days
+    age_days = (today - span["trigger_date"]).days
     if age_days < 0 or age_days > config.RECAP_WINDOW_DAYS:
         return None
 
-    year_start = pd.Timestamp(f"{completed_year}-01-01")
-    year_end = pd.Timestamp(f"{completed_year}-12-31")
+    year_start = pd.Timestamp(f"{span['completed_key']}-01-01")
+    year_end = pd.Timestamp(f"{span['completed_key']}-12-31")
+    previous_year_start = (
+        pd.Timestamp(f"{span['previous_key']}-01-01")
+        if span["previous_key"] is not None
+        else None
+    )
+    previous_year_end = (
+        pd.Timestamp(f"{span['previous_key']}-12-31")
+        if span["previous_key"] is not None
+        else None
+    )
     stats = _recap_stats(
         sessions_df,
         sprint_full,
@@ -968,12 +1163,23 @@ def year_recap(
         year_start,
         year_end,
     )
+    pb_progress = (
+        _pb_progress(
+            sprint_full, previous_year_start, previous_year_end, year_start, year_end
+        )
+        if span["previous_key"] is not None
+        else None
+    )
     return {
         "kind": "year",
-        "label": str(int(completed_year)),
-        "triggered_by": str(int(next_year)),
-        "start": start,
-        "end": end,
+        "label": str(int(span["completed_key"])),
+        "triggered_by": str(int(span["next_key"])),
+        "previous_label": str(int(span["previous_key"]))
+        if span["previous_key"] is not None
+        else None,
+        "start": span["start"],
+        "end": span["end"],
+        "pb_progress": pb_progress,
         **stats,
     }
 

@@ -140,16 +140,25 @@ def _render_recap(recap: dict | None, kind_label: str) -> bool:
             f"\U0001f4e6 {kind_label} {recap['label']} recap "
             f"({recap['start']:%b %d} - {recap['end']:%b %d})"
         )
-        row1 = st.columns(4)
+        row1 = st.columns(5)
         row1[0].metric("Sessions logged", recap["n_sessions"])
+        adherence = recap["adherence"]
         row1[1].metric(
+            "Adherence",
+            f"{adherence['completed']}/{adherence['planned']}"
+            if adherence["planned"]
+            else "no data",
+            f"{adherence['pct']:.0f}%" if adherence["pct"] is not None else None,
+            delta_color="off",
+        )
+        row1[2].metric(
             "Avg execution score",
             f"{recap['avg_execution_score']:.1f}/3"
             if recap["avg_execution_score"] is not None
             else "no data",
         )
-        row1[2].metric("Sprint distance", f"{recap['total_sprint_distance_m']:.0f} m")
-        row1[3].metric(
+        row1[3].metric("Sprint distance", f"{recap['total_sprint_distance_m']:.0f} m")
+        row1[4].metric(
             "Avg subjective score",
             f"{recap['avg_subjective_score']:.1f}/10"
             if recap["avg_subjective_score"] is not None
@@ -162,9 +171,7 @@ def _render_recap(recap: dict | None, kind_label: str) -> bool:
             f"{recap['total_bike_duration_min']:.0f} min",
             delta_color="off",
         )
-        row2[1].metric(
-            "Total volume lifted", f"{recap['total_volume_kg']:.0f} kg"
-        )
+        row2[1].metric("Total volume lifted", f"{recap['total_volume_kg']:.0f} kg")
         row2[2].metric(
             "Avg sleep score",
             f"{recap['avg_sleep_score']:.0f}"
@@ -173,15 +180,28 @@ def _render_recap(recap: dict | None, kind_label: str) -> bool:
         )
         row2[3].metric(
             "Worst shin score",
-            recap["worst_shin_score"] if recap["worst_shin_score"] is not None else "no data",
+            recap["worst_shin_score"]
+            if recap["worst_shin_score"] is not None
+            else "no data",
         )
         if recap["volume_by_main_lift"]:
             st.caption(
                 "By main lift: "
                 + ", ".join(
-                    f"{ex} {kg:.0f} kg" for ex, kg in recap["volume_by_main_lift"].items()
+                    f"{ex} {kg:.0f} kg"
+                    for ex, kg in recap["volume_by_main_lift"].items()
                 )
             )
+
+        e1rm_lines = [
+            f"- {exercise}: {p['first_kg']:.1f} kg ({p['first_date']:%b %d}) "
+            f"-> {p['last_kg']:.1f} kg ({p['last_date']:%b %d}) "
+            f"({'+' if p['delta_kg'] >= 0 else ''}{p['delta_kg']:.1f} kg)"
+            for exercise, p in recap["e1rm_progress"].items()
+        ]
+        if e1rm_lines:
+            st.caption("e1RM change across the span (first vs. last logged set):")
+            st.markdown("\n".join(e1rm_lines))
 
         pr_lines = [
             f"- {row['exercise']} {row['distance_m']:.0f}m ({row['timing_method']}): {row['best_time_s']:.2f}s"
@@ -193,6 +213,28 @@ def _render_recap(recap: dict | None, kind_label: str) -> bool:
         if pr_lines:
             st.caption("Bests set during this span:")
             st.markdown("\n".join(pr_lines))
+
+        pb_progress = recap["pb_progress"]
+        if pb_progress:
+            pb_lines = [
+                f"- {row['exercise']} {row['distance_m']:.0f}m ({row['timing_method']}): "
+                f"{row['previous_best_s']:.2f}s -> {row['current_best_s']:.2f}s "
+                f"({row['delta_s']:+.2f}s)"
+                for row in pb_progress["sprint"]
+            ] + [
+                f"- {row['exercise']}: {row['previous_best_m']:.2f}m -> {row['current_best_m']:.2f}m "
+                f"({row['delta_m']:+.2f}m)"
+                for row in pb_progress["jump"]
+            ]
+            if pb_lines:
+                st.caption(
+                    f"PB progress vs. {kind_label.lower()} {recap['previous_label']}:"
+                )
+                st.markdown("\n".join(pb_lines))
+        elif recap["previous_label"] is None:
+            st.caption(
+                f"PB progress unlocks once a second full {kind_label.lower()} has been completed."
+            )
 
         st.caption(
             f"Showing because {kind_label.lower()} {recap['triggered_by']} has started -- "
