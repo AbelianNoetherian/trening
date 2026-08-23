@@ -38,6 +38,7 @@ _HEIGHT_TALL = 750
 # visibly separate, duller "box" floating on the app's actual (blacker)
 # background rather than blending into it.
 SURFACE = "#0e1117"
+WHITE = "#f7f6ef"
 INK_PRIMARY = "#db86cd"
 INK_SECONDARY = "#c3c2b7"
 INK_MUTED = "#898781"
@@ -239,7 +240,7 @@ def plot_shin_trend(shin_series: pd.Series) -> Optional[go.Figure]:
             x=rolling_28_avg.index,
             y=rolling_28_avg.values,
             mode="lines",
-            line=dict(color=CAT_VIOLET, width=_LINE_WIDTH_SECONDARY),
+            line=dict(color=INK_PRIMARY, width=_LINE_WIDTH_SECONDARY),
             name="28-day avg",
         )
     )
@@ -392,7 +393,7 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
         align="left",
         xanchor="left",
         text="green = typical safer band (0.8-1.3)",
-        font=dict(color=CAT_ORANGE, size=11),
+        font=dict(color=WHITE, size=11),
     )
     fig.update_yaxes(title_text="load (a.u.)", row=1, col=1)
     fig.update_yaxes(title_text="ACWR", row=2, col=1)
@@ -421,7 +422,7 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
             x=df["date"],
             y=df["execution_score_7d_avg"],
             mode="lines",
-            line=dict(color=CAT_VIOLET, width=_LINE_WIDTH),
+            line=dict(color=INK_SECONDARY, width=_LINE_WIDTH),
             name="7-day avg",
         )
     )
@@ -478,7 +479,7 @@ def plot_weekly_sprint_volume(volume_check_df: pd.DataFrame) -> Optional[go.Figu
         layer="below",
         annotation_text=f"guideline ({low}-{high}m)",
         annotation_position="top left",
-        annotation_font_color=CAT_ORANGE,
+        annotation_font_color=WHITE,
     )
     fig.add_trace(
         go.Bar(
