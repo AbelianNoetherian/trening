@@ -49,7 +49,7 @@ FONT_FAMILY = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 # Categorical, fixed order -- used for series identity, never for good/bad state.
 CAT_BLUE = "#2283d3"
 CAT_ORANGE = "#da8618"
-CAT_AQUA = "#17ad80"
+CAT_AQUA = "#51ecbe"
 CAT_VIOLET = "#b34ddb"
 
 # Status, reserved -- used only when a series/band means good->bad, never for
@@ -60,7 +60,7 @@ STATUS_SERIOUS = "#e8ad23"
 STATUS_CRITICAL = "#de3210"
 
 _LINE_WIDTH = 3
-_LINE_WIDTH_SECONDARY = 2.5
+_LINE_WIDTH_SECONDARY = 2.25
 
 
 def _apply_theme(fig: go.Figure) -> go.Figure:
@@ -181,6 +181,30 @@ def _shade_blocks(
         )
 
 
+def _padded_range(
+    values, pad: float, floor: Optional[float] = None, ceiling: Optional[float] = None
+) -> tuple:
+    """
+    Min/max of `values` padded by `pad` on each side and clipped to
+    [floor, ceiling]. Used to zoom a y-axis to where the plotted line(s)
+    actually sit instead of a fixed nominal scale -- e.g. shin score parked
+    at 0 for weeks straight still leaves a lot of dead space on a hard-coded
+    0-3 axis. floor/ceiling keep it from ever exceeding the scale's real
+    meaning (a shin score axis still can't go outside roughly -0.2..3.2).
+    """
+    valid = pd.Series(values).dropna()
+    if valid.empty:
+        return (floor if floor is not None else 0.0, ceiling if ceiling is not None else 1.0)
+    low, high = float(valid.min()) - pad, float(valid.max()) + pad
+    if floor is not None:
+        low = max(low, floor)
+    if ceiling is not None:
+        high = min(high, ceiling)
+    if low >= high:  # degenerate: every value clipped to the same edge
+        low, high = low - 0.5, high + 0.5
+    return (low, high)
+
+
 def _single_point_xrange(dates) -> Optional[tuple]:
     """
     Plotly's date autorange pads a single data point sensibly by default in
@@ -240,7 +264,7 @@ def plot_shin_trend(shin_series: pd.Series) -> Optional[go.Figure]:
             x=rolling_28_avg.index,
             y=rolling_28_avg.values,
             mode="lines",
-            line=dict(color=INK_PRIMARY, width=_LINE_WIDTH_SECONDARY),
+            line=dict(color=CAT_AQUA, width=_LINE_WIDTH_SECONDARY),
             name="28-day avg",
         )
     )
@@ -254,9 +278,12 @@ def plot_shin_trend(shin_series: pd.Series) -> Optional[go.Figure]:
         text=f"worst this week: {worst_7}  |  worst this month: {worst_28}",
         font=dict(color=INK_SECONDARY, size=12),
     )
+    y_range = _padded_range(
+        pd.concat([rolling_7_avg, rolling_28_avg]), pad=0.3, floor=-0.2, ceiling=3.2
+    )
     fig.update_layout(
         title="Shin score trend",
-        yaxis=dict(title="shin score (0-3)", tickvals=[0, 1, 2, 3], range=[-0.2, 3.2]),
+        yaxis=dict(title="shin score (0-3)", tickvals=[0, 1, 2, 3], range=y_range),
         height=_HEIGHT,
     )
     return _apply_theme(fig)
@@ -368,8 +395,13 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
     # Continuous risk gradient rather than one flat "safer" band: good
     # (0.8-1.3) fading out to warning/serious/critical on both sides --
     # undertraining and overreaching are both real, just not equally severe.
-    acwr_y0 = min(0.0, float(acwr_df["acwr"].min()) - 0.1)
-    acwr_y1 = max(2.0, float(acwr_df["acwr"].max()) + 0.1)
+    # The range always includes the 0.8-1.3 reference band itself (so the
+    # "typical safer band" annotation/shading is never cropped out) but no
+    # longer force-extends all the way to 0/2.0 when the actual ACWR data
+    # never gets that extreme -- that left a lot of dead space above/below
+    # a line that, in practice, mostly hugs 1.0.
+    acwr_y0 = min(0.8, float(acwr_df["acwr"].min()) - 0.1)
+    acwr_y1 = max(1.3, float(acwr_df["acwr"].max()) + 0.1)
     _gradient_bands(
         fig,
         acwr_y0,
@@ -388,7 +420,7 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
         xref="paper",
         yref="y2",
         x=0,
-        y=1.05,
+        y=1.75,
         showarrow=False,
         align="left",
         xanchor="left",
@@ -426,10 +458,11 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
             name="7-day avg",
         )
     )
+    y_range = _padded_range(df["execution_score_7d_avg"], pad=0.3, floor=-0.2, ceiling=3.2)
     fig.update_layout(
         title="Session execution score",
         yaxis=dict(
-            title="execution score (0-3)", tickvals=[0, 1, 2, 3], range=[-0.2, 3.2]
+            title="execution score (0-3)", tickvals=[0, 1, 2, 3], range=y_range
         ),
         height=_HEIGHT,
     )
