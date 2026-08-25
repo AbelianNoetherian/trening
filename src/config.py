@@ -180,3 +180,39 @@ SLEEP_SCORE_MAX = 100
 SLEEP_SCORE_TARGET = 85
 SLEEP_SCORE_WARNING_BELOW = 80
 SLEEP_SCORE_EXCELLENT_ABOVE = 88
+
+# --- Sprint distance estimates (mechanical exponential accel model) --------
+#
+# v(t) = v_max * (1 - exp(-t/tau)), calibrated from exactly two KPI-test
+# bests: the standing 30m test (covers 0-30m) and the flying 30m test, which
+# block_a_plan.md's protocol defines as "30m build + 30m timed" -- i.e. its
+# timed window covers 30-60m of the *same* continuous run. That gives two
+# points on one position-vs-time curve (x(T1)=30, x(T1+T2)=60), enough to
+# solve for v_max/tau exactly (metrics._fit_exp_sprint_model) with no
+# statistical fitting involved.
+
+# Timing methods, most -> least precise (mirrors create_forms.gs's
+# TIMING_METHODS). Used to pick which method to calibrate from when a
+# standing-30m and fly-30m best both exist for more than one method --
+# never mix methods for the two calibration inputs (hand timing runs
+# ~0.2-0.3s fast, per sprint_pr_board's docstring).
+TIMING_METHOD_PRIORITY = ["video240", "video60", "freelap", "garmin", "hand", "none"]
+
+# Distances to show an estimate for. 30/60 are the calibration inputs
+# themselves (shown as "measured", not modeled); values under 60 are
+# interpolated from the fitted curve; values over 60 are extrapolated (see
+# SPRINT_ESTIMATE_TOPSPEED_DECAY_PCT).
+SPRINT_ESTIMATE_DISTANCES_M = [10, 20, 30, 40, 50, 60, 80, 100]
+
+# Nothing past this is offered. The model has no fatigue/decay term, so
+# there's nothing constraining how a longer run falls off top speed --
+# past this it would just be a guess wearing a formula. Once 150m_test/
+# 300m_test KPI data exists, a second (decaying) exponential segment could
+# extend this -- not implemented yet.
+SPRINT_ESTIMATE_MAX_DISTANCE_M = 100.0
+
+# Velocity discount applied for the 60m-100m stretch only, since the pure
+# accel model would otherwise assume top speed holds forever. A placeholder
+# assumption, not fitted -- tune once real times beyond 60m exist to check
+# it against.
+SPRINT_ESTIMATE_TOPSPEED_DECAY_PCT = 0.02

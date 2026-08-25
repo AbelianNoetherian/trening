@@ -436,6 +436,168 @@ def predict_time_via_intensity(
     }
 
 
+# --- Sprint distance estimates: mechanical exponential accel model -------
+#
+# v(t) = v_max * (1 - exp(-t/tau)), calibrated from exactly two KPI-test
+# bests (standing 30m + flying 30m -- see config.py's comment on why those
+# two give an exact two-point calibration, not an approximation). This is
+# deliberately NOT a statistical fit across many points -- with sparse data,
+# a formula with clear assumptions is more honest than a regression dressed
+# up as one.
+
+
+def _exp_position(t: float, v_max: float, tau: float) -> float:
+    """Position at time t under v(t) = v_max * (1 - exp(-t/tau))."""
+    return v_max * (t - tau * (1 - np.exp(-t / tau)))
+
+
+def _fit_exp_sprint_model(
+    t1: float, t2: float, d1: float = 30.0, d2: float = 30.0
+) -> Optional[tuple]:
+    """
+    Solve for (v_max, tau) given a first segment covering d1 in t1 seconds,
+    immediately followed by a second segment covering a further d2 in a
+    further t2 seconds -- i.e. x(t1)=d1 and x(t1+t2)=d1+d2. For a fixed tau,
+    the first equation is linear in v_max, which reduces the system to a
+    single-variable root-find on tau (bisection) rather than a general 2D
+    solve -- avoids pulling in scipy for something this simple. Returns None
+    if the two times don't bracket a root in a physically sane tau range
+    (0.05-20s), e.g. from a logging error (t2 >= t1 for two 30m segments
+    would be a deceleration, not plausible for a 30m-60m flying split).
+    """
+
+    def residual(tau: float) -> tuple:
+        bracket1 = t1 - tau * (1 - np.exp(-t1 / tau))
+        v_max = d1 / bracket1
+        predicted_total = _exp_position(t1 + t2, v_max, tau)
+        return predicted_total - (d1 + d2), v_max
+
+    lo, hi = 0.05, 20.0
+    r_lo, _ = residual(lo)
+    r_hi, _ = residual(hi)
+    if (r_lo > 0) == (r_hi > 0):
+        return None
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        r_mid, _ = residual(mid)
+        if (r_lo > 0) == (r_mid > 0):
+            lo, r_lo = mid, r_mid
+        else:
+            hi = mid
+    tau = (lo + hi) / 2
+    _, v_max = residual(tau)
+    return float(v_max), float(tau)
+
+
+def _time_for_distance(
+    distance_m: float, v_max: float, tau: float, hi: float = 30.0
+) -> float:
+    """Invert x(t)=distance_m for t via bisection (x(t) is monotonically increasing in t for t>0)."""
+    lo_t, hi_t = 0.0, hi
+    for _ in range(100):
+        mid = (lo_t + hi_t) / 2
+        if _exp_position(mid, v_max, tau) < distance_m:
+            lo_t = mid
+        else:
+            hi_t = mid
+    return (lo_t + hi_t) / 2
+
+
+def sprint_distance_estimates(kpi_tests_df: pd.DataFrame) -> dict:
+    """
+    Mechanical (not statistical) sprint-time estimates for distances beyond
+    what's actually been tested, from the standing-30m and flying-30m KPI
+    tests only (config.KPI_TESTS' '30m_standing'/'fly_30m' -- not regular
+    training sprint_reps, which mix in submax/fatigued efforts that would
+    pollute a "how fast can you actually go" calibration).
+
+    Fits v(t) = v_max*(1 - exp(-t/tau)) against the best logged time for
+    each test (see _fit_exp_sprint_model), requiring both to share the same
+    timing_method (config.TIMING_METHOD_PRIORITY breaks ties when more than
+    one method has both) -- mixing methods would bake in hand-timing's
+    ~0.2-0.3s bias. Returns estimates for config.SPRINT_ESTIMATE_DISTANCES_M:
+    30m/60m come back as "measured" (the calibration inputs themselves,
+    verbatim), distances under 60m as "interpolated" from the fitted curve,
+    and distances over 60m (up to config.SPRINT_ESTIMATE_MAX_DISTANCE_M) as
+    "extrapolated" with an explicit top-speed decay discount (config.
+    SPRINT_ESTIMATE_TOPSPEED_DECAY_PCT) -- the pure model has no fatigue
+    term and would otherwise assume top speed holds forever. Nothing past
+    that max distance is offered; see config.py's comment on why.
+
+    Returns {"available": False, "note": ...} when there isn't a same-method
+    standing-30m + flying-30m pair yet.
+    """
+    df = kpi_tests_df[
+        kpi_tests_df["test"].isin(["30m_standing", "fly_30m"])
+        & kpi_tests_df["value"].notna()
+        & kpi_tests_df["timing_method"].notna()
+    ]
+    if df.empty:
+        return {
+            "available": False,
+            "note": "No 30m_standing/fly_30m KPI tests logged yet.",
+        }
+
+    bests = (
+        df.sort_values("value")
+        .groupby(["test", "timing_method"], as_index=False)
+        .first()[["test", "timing_method", "value", "date"]]
+    )
+    standing = bests[bests["test"] == "30m_standing"].set_index("timing_method")
+    flying = bests[bests["test"] == "fly_30m"].set_index("timing_method")
+    shared_methods = [
+        m
+        for m in config.TIMING_METHOD_PRIORITY
+        if m in standing.index and m in flying.index
+    ]
+    if not shared_methods:
+        return {
+            "available": False,
+            "note": "Need a 30m_standing and a fly_30m KPI test logged with the same timing_method.",
+        }
+
+    method = shared_methods[0]
+    t1 = float(standing.loc[method, "value"])
+    t2 = float(flying.loc[method, "value"])
+    fit = _fit_exp_sprint_model(t1, t2)
+    if fit is None:
+        return {
+            "available": False,
+            "note": f"Couldn't fit the model to the logged times (t1={t1}s, t2={t2}s look implausible for 30m+30m).",
+        }
+    v_max, tau = fit
+
+    estimates = []
+    for distance_m in config.SPRINT_ESTIMATE_DISTANCES_M:
+        if distance_m > config.SPRINT_ESTIMATE_MAX_DISTANCE_M:
+            continue
+        if distance_m == 30.0:
+            time_s, basis = t1, "measured"
+        elif distance_m == 60.0:
+            time_s, basis = t1 + t2, "measured"
+        elif distance_m < 60.0:
+            time_s, basis = _time_for_distance(distance_m, v_max, tau), "interpolated"
+        else:
+            discounted_v = v_max * (1 - config.SPRINT_ESTIMATE_TOPSPEED_DECAY_PCT)
+            time_s = (t1 + t2) + (distance_m - 60.0) / discounted_v
+            basis = "extrapolated"
+        estimates.append({"distance_m": distance_m, "time_s": time_s, "basis": basis})
+
+    return {
+        "available": True,
+        "v_max_mps": v_max,
+        "tau_s": tau,
+        "timing_method": method,
+        "standing_30m_s": t1,
+        "flying_30m_s": t2,
+        "calibration_dates": {
+            "30m_standing": standing.loc[method, "date"],
+            "fly_30m": flying.loc[method, "date"],
+        },
+        "estimates": estimates,
+    }
+
+
 # --- Training load: session-RPE load, ACWR, monotony/strain -------------
 
 

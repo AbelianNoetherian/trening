@@ -194,7 +194,10 @@ def _padded_range(
     """
     valid = pd.Series(values).dropna()
     if valid.empty:
-        return (floor if floor is not None else 0.0, ceiling if ceiling is not None else 1.0)
+        return (
+            floor if floor is not None else 0.0,
+            ceiling if ceiling is not None else 1.0,
+        )
     low, high = float(valid.min()) - pad, float(valid.max()) + pad
     if floor is not None:
         low = max(low, floor)
@@ -420,7 +423,7 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
         xref="paper",
         yref="y2",
         x=0,
-        y=1.75,
+        y=1.55,
         showarrow=False,
         align="left",
         xanchor="left",
@@ -458,12 +461,12 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
             name="7-day avg",
         )
     )
-    y_range = _padded_range(df["execution_score_7d_avg"], pad=0.3, floor=-0.2, ceiling=3.2)
+    y_range = _padded_range(
+        df["execution_score_7d_avg"], pad=0.3, floor=-0.2, ceiling=3.2
+    )
     fig.update_layout(
         title="Session execution score",
-        yaxis=dict(
-            title="execution score (0-3)", tickvals=[0, 1, 2, 3], range=y_range
-        ),
+        yaxis=dict(title="execution score (0-3)", tickvals=[0, 1, 2, 3], range=y_range),
         height=_HEIGHT,
     )
     return _apply_theme(fig)

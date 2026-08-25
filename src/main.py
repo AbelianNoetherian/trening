@@ -153,6 +153,10 @@ def build_context(tables: dict) -> dict:
             }
         )
 
+    # Sprint distance estimates: mechanical exponential accel model,
+    # calibrated from the standing-30m/flying-30m KPI tests
+    sprint_distance_estimates = metrics.sprint_distance_estimates(tables["kpi_tests"])
+
     # KPI tests: one chart per test type
     kpi_figs = {
         test: plotting.plot_kpi_trend(tables["kpi_tests"], test)
@@ -256,6 +260,7 @@ def build_context(tables: dict) -> dict:
         "sprint_pr_board": pr_board,
         "sprint_pr_figs": sprint_pr_figs,
         "predictions": predictions,
+        "sprint_distance_estimates": sprint_distance_estimates,
         "kpi_figs": kpi_figs,
         "fatigue_df": fatigue_df,
         "jump_board": jump_board,
