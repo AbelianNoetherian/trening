@@ -582,15 +582,26 @@ def _render_sprint_distance_estimates(ctx: dict) -> None:
     what's actually been tested -- see metrics.sprint_distance_estimates.
     """
     result = ctx.get("sprint_distance_estimates") or {}
-    if not result.get("available"):
-        return
     with st.expander("Estimated sprint times (mechanical model, not a trend fit)"):
+        if not result.get("available"):
+            st.info(
+                result.get("note") or "Sprint distance estimates aren't available yet."
+            )
+            return
         st.caption(
             f"Calibrated from your best 30m standing start ({result['standing_30m_s']:.2f}s) "
             f"and flying 30m ({result['flying_30m_s']:.2f}s), both timed by "
             f"{result['timing_method']} -- fitted v(t) = v_max*(1-e^-t/tau): "
             f"v_max={result['v_max_mps']:.2f} m/s, tau={result['tau_s']:.2f}s."
         )
+        fig = ctx.get("sprint_distance_estimate_fig")
+        if fig:
+            st.plotly_chart(
+                fig,
+                use_container_width=True,
+                theme=None,
+                key="sprint_distance_estimate",
+            )
         rows = [
             {
                 "distance (m)": e["distance_m"],
@@ -601,8 +612,8 @@ def _render_sprint_distance_estimates(ctx: dict) -> None:
         ]
         st.dataframe(rows, hide_index=True)
         st.caption(
-            "\"measured\" = your actual logged time. \"interpolated\" = read off the fitted "
-            "curve between your two tests. \"extrapolated\" (80m/100m) assumes a small "
+            '"measured" = your actual logged time. "interpolated" = read off the fitted '
+            'curve between your two tests. "extrapolated" (80m/100m) assumes a small '
             f"{config.SPRINT_ESTIMATE_TOPSPEED_DECAY_PCT:.0%} top-speed decay past 60m, since "
             "the model has no fatigue term of its own -- treat those two as rougher than the rest."
         )

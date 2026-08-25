@@ -576,3 +576,70 @@ def plot_sprint_pr_trend(
     if xrange:
         fig.update_xaxes(range=xrange)
     return _apply_theme(fig)
+
+
+def plot_sprint_distance_estimate(result: dict) -> Optional[go.Figure]:
+    """
+    Fitted time-vs-distance curve from metrics.sprint_distance_estimates --
+    a solid line where the model is directly calibrated/interpolated (up to
+    60m), dashed past that where it's extrapolated with an explicit
+    top-speed decay assumption. The two measured KPI times (standing 30m,
+    flying 30m -- the calibration inputs themselves) are marked distinctly
+    from the modeled curve.
+    """
+    if not result.get("available"):
+        return None
+    curve = result["curve"]
+    calibrated = curve[curve["distance_m"] <= 60.0]
+    extrapolated = curve[curve["distance_m"] >= 60.0]  # >= so the dash connects at 60m
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=calibrated["distance_m"],
+            y=calibrated["time_s"],
+            mode="lines",
+            line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
+            name="modeled",
+        )
+    )
+    if not extrapolated.empty:
+        fig.add_trace(
+            go.Scatter(
+                x=extrapolated["distance_m"],
+                y=extrapolated["time_s"],
+                mode="lines",
+                line=dict(color=CAT_BLUE, width=_LINE_WIDTH, dash="dash"),
+                name="extrapolated (60m+)",
+            )
+        )
+    measured = pd.DataFrame(
+        [
+            {"distance_m": 30.0, "time_s": result["standing_30m_s"]},
+            {
+                "distance_m": 60.0,
+                "time_s": result["standing_30m_s"] + result["flying_30m_s"],
+            },
+        ]
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=measured["distance_m"],
+            y=measured["time_s"],
+            mode="markers",
+            marker=dict(
+                color=STATUS_GOOD,
+                size=10,
+                symbol="diamond",
+                line=dict(color=SURFACE, width=1),
+            ),
+            name="measured",
+        )
+    )
+    fig.update_layout(
+        title="Estimated sprint time vs. distance",
+        xaxis_title="distance (m)",
+        yaxis_title="time (s)",
+        height=_HEIGHT,
+    )
+    return _apply_theme(fig)

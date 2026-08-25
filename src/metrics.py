@@ -503,13 +503,46 @@ def _time_for_distance(
     return (lo_t + hi_t) / 2
 
 
+def _sprint_estimate_curve(
+    v_max: float,
+    tau: float,
+    t1: float,
+    t2: float,
+    max_distance: float,
+    decay_pct: float,
+    n: int = 80,
+) -> pd.DataFrame:
+    """Dense (distance_m, time_s) sample of the fitted/extrapolated curve, for plotting a smooth line rather than just the discrete config.SPRINT_ESTIMATE_DISTANCES_M points."""
+    discounted_v = v_max * (1 - decay_pct)
+    step = max_distance / n
+    points = []
+    for i in range(1, n + 1):
+        d = step * i
+        if d <= 60.0:
+            t = _time_for_distance(d, v_max, tau)
+        else:
+            t = (t1 + t2) + (d - 60.0) / discounted_v
+        points.append({"distance_m": d, "time_s": t})
+    return pd.DataFrame(points)
+
+
+# create_forms.gs's dropdown offers "fly_30m", but that breaks the
+# distance-first pattern "30m_standing" itself uses -- a row typed directly
+# into the sheet (bypassing the Form's dropdown, as any manual edit does)
+# naturally tends to land on "30m_fly" instead. Both spellings are accepted
+# and normalized to "fly_30m" internally so a typed row isn't silently
+# ignored.
+_FLY_30M_TEST_NAMES = {"fly_30m", "30m_fly"}
+
+
 def sprint_distance_estimates(kpi_tests_df: pd.DataFrame) -> dict:
     """
     Mechanical (not statistical) sprint-time estimates for distances beyond
     what's actually been tested, from the standing-30m and flying-30m KPI
-    tests only (config.KPI_TESTS' '30m_standing'/'fly_30m' -- not regular
-    training sprint_reps, which mix in submax/fatigued efforts that would
-    pollute a "how fast can you actually go" calibration).
+    tests only (config.KPI_TESTS' '30m_standing'/'fly_30m', or '30m_fly' --
+    see _FLY_30M_TEST_NAMES -- not regular training sprint_reps, which mix
+    in submax/fatigued efforts that would pollute a "how fast can you
+    actually go" calibration).
 
     Fits v(t) = v_max*(1 - exp(-t/tau)) against the best logged time for
     each test (see _fit_exp_sprint_model), requiring both to share the same
@@ -528,10 +561,14 @@ def sprint_distance_estimates(kpi_tests_df: pd.DataFrame) -> dict:
     standing-30m + flying-30m pair yet.
     """
     df = kpi_tests_df[
-        kpi_tests_df["test"].isin(["30m_standing", "fly_30m"])
+        kpi_tests_df["test"].isin({"30m_standing"} | _FLY_30M_TEST_NAMES)
         & kpi_tests_df["value"].notna()
         & kpi_tests_df["timing_method"].notna()
-    ]
+    ].copy()
+    if not df.empty:
+        df["test"] = df["test"].replace(
+            {name: "fly_30m" for name in _FLY_30M_TEST_NAMES}
+        )
     if df.empty:
         return {
             "available": False,
@@ -583,6 +620,15 @@ def sprint_distance_estimates(kpi_tests_df: pd.DataFrame) -> dict:
             basis = "extrapolated"
         estimates.append({"distance_m": distance_m, "time_s": time_s, "basis": basis})
 
+    curve = _sprint_estimate_curve(
+        v_max,
+        tau,
+        t1,
+        t2,
+        config.SPRINT_ESTIMATE_MAX_DISTANCE_M,
+        config.SPRINT_ESTIMATE_TOPSPEED_DECAY_PCT,
+    )
+
     return {
         "available": True,
         "v_max_mps": v_max,
@@ -595,6 +641,7 @@ def sprint_distance_estimates(kpi_tests_df: pd.DataFrame) -> dict:
             "fly_30m": flying.loc[method, "date"],
         },
         "estimates": estimates,
+        "curve": curve,
     }
 
 
