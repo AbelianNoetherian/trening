@@ -592,7 +592,7 @@ def _render_sprint_distance_estimates(ctx: dict) -> None:
             f"Calibrated from your best 30m standing start ({result['standing_30m_s']:.2f}s) "
             f"and flying 30m ({result['flying_30m_s']:.2f}s), both timed by "
             f"{result['timing_method']} -- fitted v(t) = v_max*(1-e^-t/tau): "
-            f"v_max={result['v_max_mps']:.2f} m/s, tau={result['tau_s']:.2f}s."
+            f"v_max={result['v_max_mps']:.2f} m/s ({result['v_max_mps'] * 3.6:.2f} km/h), tau={result['tau_s']:.2f}s."
         )
         fig = ctx.get("sprint_distance_estimate_fig")
         if fig:
