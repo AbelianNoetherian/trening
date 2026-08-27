@@ -301,7 +301,7 @@ def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
         go.Scatter(
             x=readiness_df["date"],
             y=readiness_df["slj_best_m"],
-            mode="lines",
+            mode="lines+markers",
             line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
             name="SLJ best",
         )
@@ -484,7 +484,7 @@ def plot_kpi_trend(kpi_df: pd.DataFrame, test: str) -> Optional[go.Figure]:
         go.Scatter(
             x=df["date"],
             y=df["value"],
-            mode="lines",
+            mode="markers+lines",
             line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
             name=test,
         )

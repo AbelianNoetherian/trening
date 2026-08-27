@@ -40,7 +40,16 @@ LOCAL_CACHE = {name: DATA_DIR / f"{name}.csv" for name in SHEET_URLS}
 
 # Sprint/speed session-type codes that carry the 150-250 m high-intensity
 # volume guideline (Section 4). Tempo, bike and gym sessions are excluded --
-# they have their own volume regimes.
+# they have their own volume regimes. TEST (KPI test days) is included too:
+# the standing-30m/flying-30m reps logged there are genuine max-effort
+# sprint distance, same tissue load as any other speed day -- excluding
+# them just because the session_type differs was undercounting real volume.
+# Jump-category reps logged on the same TEST day (cmj/slj/etc) still don't
+# carry distance_m under the current form design (no "Distance (m)"
+# question for that category -- see create_forms.gs's addRepDetailItems),
+# so sprint_volume_check()'s existing distance_m.notna() filter already
+# separates jump from sprint/drill reps without needing an exercise
+# name whitelist here.
 SPEED_SESSION_TYPES = {
     "ACC-1",
     "ACC-H",
@@ -52,6 +61,7 @@ SPEED_SESSION_TYPES = {
     "SE-2",
     "SPE-1",
     "SPE-2",
+    "TEST",
 }
 
 SPRINT_VOLUME_RANGE_M = (
