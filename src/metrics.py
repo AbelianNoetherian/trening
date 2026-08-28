@@ -71,6 +71,14 @@ def add_e1rm_column(
     effort) -- this will under-estimate e1RM for missing-RPE submax sets, so
     logging RPE matters for this metric. This is a rough trend proxy, not a
     literal 1RM prediction -- treat it as directionally useful, not exact.
+
+    Sets with a logged RPE below config.MIN_RPE_FOR_E1RM, or more reps than
+    config.MAX_REPS_FOR_E1RM, get e1rm=NaN instead of a number -- e.g. a
+    deload set (light load, low RPE) needs the RIR correction to do most of
+    the work to recover a true 1RM, but that's exactly the regime where the
+    linear Epley+RIR extrapolation is no longer reliable (see config.py's
+    comment). Excluding those points leaves a gap in the e1RM trend rather
+    than a misleading dip that reads as lost strength.
     """
     df = strength_df.copy()
     is_bw_loaded = df["exercise"].isin(config.BODYWEIGHT_LOADED_EXERCISES)
@@ -91,6 +99,8 @@ def add_e1rm_column(
         | df["reps"].isna()
         | (df["load_kg"] <= 0)
         | (df["reps"] <= 0)
+        | (df["rpe"].notna() & (df["rpe"] < config.MIN_RPE_FOR_E1RM))
+        | (df["reps"] > config.MAX_REPS_FOR_E1RM)
     )
     df["e1rm"] = e1rm.where(~invalid)
     return df

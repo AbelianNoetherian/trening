@@ -120,6 +120,20 @@ CHRONIC_WINDOW_DAYS = 28
 # that follows it (the trigger -- see metrics.block_recap/year_recap).
 RECAP_WINDOW_DAYS = 7
 
+# e1RM reliability floor/ceiling (metrics.add_e1rm_column). The Epley+RIR
+# correction is roughly linear in (reps + RIR), and that linear extrapolation
+# is only trustworthy over a modest total -- both RPE-based %1RM charts
+# (RTS/Tuchscherer) and rep-max formulas generally stop being meaningful
+# past these ranges. A deload set (e.g. 65% load) needs the RIR correction to
+# do most of the work to recover a true 1RM, but at that point the correction
+# itself is operating in the range these two floors/ceilings rule out -- so
+# rather than trying to model that (no formula fixes unreliable input), sets
+# outside these bounds get e1rm=NaN, same treatment as missing load/reps.
+# Missing RPE is unaffected by MIN_RPE_FOR_E1RM -- that's a separate, already
+# -documented fallback (assumed maximal effort), not "known to be low".
+MIN_RPE_FOR_E1RM = 6
+MAX_REPS_FOR_E1RM = 10
+
 # Exercises where the lifter's own bodyweight moves through the rep in
 # addition to any external load (unlike squat/deadlift/bench, where 1RM
 # convention tracks bar weight only). e1RM for these adds bodyweight to
