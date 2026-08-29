@@ -1618,12 +1618,37 @@ def axis_bounds(
 
 def recovery_trend(daily_log_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Daily resting heart rate, HRV and Garmin sleep score, each with its own
-    trailing 7-day rolling average. Each metric keeps its own NaNs rather
-    than requiring all three per row -- they were added to the form partway
-    through logging, so early rows only have a subset. No combined
-    readiness score yet -- too little history to know how these three
-    actually relate to shin/session outcomes.
+    Daily resting heart rate, HRV and Garmin sleep score, each with:
+      - a 7-day rolling "current" average (arithmetic for RHR/sleep score;
+        HRV is log-transformed first -- see below -- so its "_7d_avg" is a
+        geometric mean, usually a touch below the equivalent arithmetic one)
+      - a config.RECOVERY_BASELINE_WINDOW_DAYS (28d) rolling baseline mean
+        + SD, computed with flagged days (daily_log.health_status != "none")
+        excluded from the *baseline* input -- a sick/injured day's abnormal
+        reading shouldn't drag the "normal" reference range toward it and
+        dull future sensitivity. The current 7-day average still includes
+        flagged days: that's the window the deviation is supposed to show
+        up in, excluding it there would hide the exact thing being detected.
+      - a z-score (current vs. baseline, in SDs) and a direction-aware flag:
+        RHR flags high (elevated = possible illness/overreaching/fatigue),
+        HRV and sleep score flag low. Below config.RECOVERY_BASELINE_MIN_DAYS
+        clean points in the window, the baseline (and so the z-score/flag)
+        is NaN/False rather than a wild estimate off a handful of points.
+
+    HRV (RMSSD) is log-transformed before any mean/SD is taken (raw ms is
+    right-skewed) -- '_baseline_sd' for hrv stays in log-space (not
+    meaningfully convertible back to a "+/- ms" figure), everything else
+    (the displayed averages) is converted back to ms/score/bpm units.
+
+    Individual flags are combined into a simple count (see flag_count/
+    combined_flag) rather than blended into one fabricated composite score
+    -- config.RECOVERY_FLAG_COMBINED_THRESHOLD (2+) is treated as a real
+    signal, one flagged metric alone is treated as noise.
+
+    Each metric keeps its own NaNs rather than requiring all three per row
+    -- they were added to the form partway through logging, so early rows
+    only have a subset. health_status defaults to "none" (data.py) even for
+    an older cached CSV that predates the column existing at all.
     """
     cols = ["date", "rhr", "hrv", "sleep_score"]
     metric_cols = ["rhr", "hrv", "sleep_score"]
@@ -1632,14 +1657,109 @@ def recovery_trend(daily_log_df: pd.DataFrame) -> pd.DataFrame:
         .dropna(subset=["date"])
         .dropna(subset=metric_cols, how="all")
         .sort_values("date")
+        .copy()
     )
+    flag_cols = [f"{c}_flag" for c in metric_cols]
     if df.empty:
-        return pd.DataFrame(columns=cols + [f"{c}_7d_avg" for c in metric_cols])
+        empty_cols = (
+            cols
+            + [f"{c}_7d_avg" for c in metric_cols]
+            + [f"{c}_baseline_mean" for c in metric_cols]
+            + [f"{c}_baseline_sd" for c in metric_cols]
+            + [f"{c}_z" for c in metric_cols]
+            + flag_cols
+            + ["flag_count", "combined_flag", "health_status"]
+        )
+        return pd.DataFrame(columns=empty_cols)
+
+    if "health_status" in daily_log_df.columns:
+        df["health_status"] = (
+            daily_log_df.loc[df.index, "health_status"].fillna(config.HEALTH_STATUS_NONE).values
+        )
+    else:
+        df["health_status"] = config.HEALTH_STATUS_NONE
 
     df = df.set_index("date")
+    is_clean = df["health_status"] == config.HEALTH_STATUS_NONE
+
+    window = f"{config.RECOVERY_BASELINE_WINDOW_DAYS}D"
+    min_periods = config.RECOVERY_BASELINE_MIN_DAYS
+    threshold = config.RECOVERY_FLAG_SD_THRESHOLD
+    # +1: flag when current is above baseline (RHR). -1: flag when current
+    # is below baseline (HRV, sleep score).
+    directions = {"rhr": 1, "hrv": -1, "sleep_score": -1}
+    log_space = {"rhr": False, "hrv": True, "sleep_score": False}
+
     for col in metric_cols:
-        df[f"{col}_7d_avg"] = df[col].rolling("7D", min_periods=1).mean()
+        raw = df[col]
+        space = np.log(raw.where(raw > 0)) if log_space[col] else raw
+
+        current = space.rolling("7D", min_periods=1).mean()
+        baseline_input = space.where(is_clean)
+        baseline_mean = baseline_input.rolling(window, min_periods=min_periods).mean()
+        baseline_sd = baseline_input.rolling(window, min_periods=min_periods).std()
+
+        df[f"{col}_7d_avg"] = np.exp(current) if log_space[col] else current
+        df[f"{col}_baseline_mean"] = (
+            np.exp(baseline_mean) if log_space[col] else baseline_mean
+        )
+        df[f"{col}_baseline_sd"] = baseline_sd
+
+        z = (current - baseline_mean) / baseline_sd.replace(0, np.nan)
+        df[f"{col}_z"] = z
+        df[f"{col}_flag"] = (directions[col] * z) >= threshold
+
+    df["flag_count"] = df[flag_cols].sum(axis=1)
+    df["combined_flag"] = df["flag_count"] >= config.RECOVERY_FLAG_COMBINED_THRESHOLD
     return df.reset_index()
+
+
+def recovery_flag_status(recovery_df: pd.DataFrame) -> dict:
+    """
+    Most recently logged day's combined recovery-flag status, for a
+    dashboard indicator -- which individual metrics are flagged (if any)
+    and whether config.RECOVERY_FLAG_COMBINED_THRESHOLD (2+) are active at
+    once, the "real signal" case rather than one noisy metric alone.
+    """
+    if recovery_df.empty:
+        return {"available": False}
+    latest = recovery_df.iloc[-1]
+    labels = {"rhr_flag": "RHR high", "hrv_flag": "HRV low", "sleep_score_flag": "sleep score low"}
+    flagged = [label for col, label in labels.items() if bool(latest.get(col))]
+    return {
+        "available": True,
+        "date": latest["date"],
+        "flag_count": int(latest["flag_count"]),
+        "combined_flag": bool(latest["combined_flag"]),
+        "flagged_metrics": flagged,
+        "health_status": latest.get("health_status", config.HEALTH_STATUS_NONE),
+    }
+
+
+def flagged_date_ranges(daily_log_df: pd.DataFrame, status: str) -> list:
+    """
+    Contiguous [start, end] date ranges where daily_log.health_status ==
+    `status` -- collapses consecutive flagged days into one range each, so a
+    multi-day illness/injury renders as one background band (plotting.py's
+    charts, dashboard.py's Altair recovery charts) instead of one per day.
+    """
+    if "health_status" not in daily_log_df.columns:
+        return []
+    df = (
+        daily_log_df[["date", "health_status"]]
+        .dropna(subset=["date"])
+        .sort_values("date")
+    )
+    flagged = df[df["health_status"] == status].copy()
+    if flagged.empty:
+        return []
+    gap_days = flagged["date"].diff().dt.days
+    new_range = gap_days.isna() | (gap_days > 1)
+    flagged["_group"] = new_range.cumsum()
+    return [
+        (group["date"].min(), group["date"].max())
+        for _, group in flagged.groupby("_group")
+    ]
 
 
 def sleep_score_status(value: Optional[float]) -> dict:

@@ -32,6 +32,7 @@ const SESSION_TYPES = [
 ];
 
 const BLOCKS = ['INTRO', 'A', 'B', 'C', 'WINTER', 'A2', 'B2', 'C2', 'OTHER'];
+const HEALTH_STATUS_VALUES = ['none', 'sickness', 'injury'];
 const SURFACES = ['track', 'grass', 'hill', 'indoor', 'gym', 'bike', 'road', 'asphalt', 'other'];
 const FOOTWEAR = ['trainers', 'dragonfly2', 'sprint_spike', 'barefoot', 'none'];
 const SHIN_SCORES = ['0', '1', '2', '3'];
@@ -273,6 +274,7 @@ function createDailyLogForm(ss) {
   addNumberQuestion(form, 'SLJ best (m)');
   addNumberQuestion(form, 'Sleep (h)');
   addNumberQuestion(form, 'Bodyweight (kg)');
+  addDropdown(form, 'Health status', HEALTH_STATUS_VALUES, false);
   addNotesQuestion(form);
 
   return form;

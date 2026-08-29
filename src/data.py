@@ -58,6 +58,13 @@ _NUMERIC_COLUMNS = {
     "weekly_review": ["score"],
 }
 
+# Columns that default to a specific value when blank/missing, per table --
+# for categorical flags where "not filled in" has a real meaning (e.g.
+# health_status blank == "none") rather than being a true unknown.
+_DEFAULT_VALUES = {
+    "daily_log": {"health_status": "none"},
+}
+
 
 def _clean(name: str, df: pd.DataFrame) -> pd.DataFrame:
     """Strip whitespace, drop blank rows, coerce dates/numerics for one table."""
@@ -74,6 +81,10 @@ def _clean(name: str, df: pd.DataFrame) -> pd.DataFrame:
     for col in _NUMERIC_COLUMNS.get(name, []):
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    for col, default in _DEFAULT_VALUES.get(name, {}).items():
+        if col in df.columns:
+            df[col] = df[col].replace("", pd.NA).fillna(default)
 
     return df.reset_index(drop=True)
 

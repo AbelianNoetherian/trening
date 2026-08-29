@@ -49,12 +49,17 @@ def build_context(tables: dict) -> dict:
     unknown_exercises = data.validate_exercise_names(tables)
     stub_sessions_df = metrics.flag_stub_sessions(sessions_df)
 
+    # Health status (sickness/injury) -- drives the recovery baseline
+    # exclusion below and the red bands on shin/load/recovery charts
+    injury_ranges = metrics.flagged_date_ranges(tables["daily_log"], "injury")
+    sickness_ranges = metrics.flagged_date_ranges(tables["daily_log"], "sickness")
+
     # Shin / readiness
     shin_series = metrics.daily_shin_series(tables["daily_log"], sessions_df)
     green_streak = metrics.green_streak_weeks(shin_series)
     shin_alert = metrics.spike_eligibility(green_streak)
     shin_traffic_light = metrics.shin_traffic_light(shin_series)
-    shin_fig = plotting.plot_shin_trend(shin_series)
+    shin_fig = plotting.plot_shin_trend(shin_series, injury_ranges)
 
     readiness_df = metrics.readiness_flags(tables["daily_log"])
     readiness_fig = plotting.plot_readiness(readiness_df)
@@ -68,8 +73,11 @@ def build_context(tables: dict) -> dict:
     # Sleep
     sleep_df = metrics.sleep_flags(tables["daily_log"])
 
-    # Recovery: RHR / HRV / Garmin sleep score
+    # Recovery: RHR / HRV / Garmin sleep score, each with a 28d baseline
+    # (illness/injury days excluded -- see metrics.recovery_trend) and a
+    # direction-aware flag; 2+ simultaneous flags is today's combined signal.
     recovery_df = metrics.recovery_trend(tables["daily_log"])
+    recovery_flag_status = metrics.recovery_flag_status(recovery_df)
     sleep_score_7d = recovery_df["sleep_score_7d_avg"].dropna()
     sleep_score_status = metrics.sleep_score_status(
         sleep_score_7d.iloc[-1] if not sleep_score_7d.empty else None
@@ -86,7 +94,7 @@ def build_context(tables: dict) -> dict:
     daily_load = metrics.training_load_daily(sessions_df)
     acwr_df = metrics.acwr(daily_load)
     monotony_df = metrics.monotony_strain(daily_load)
-    training_load_fig = plotting.plot_training_load(daily_load, acwr_df)
+    training_load_fig = plotting.plot_training_load(daily_load, acwr_df, injury_ranges)
 
     # Sprint volume / rotation / adherence / fatigue
     volume_check_df = metrics.sprint_volume_check(sprint_full)
@@ -248,7 +256,10 @@ def build_context(tables: dict) -> dict:
         "bodyweight_df": bodyweight_df,
         "sleep_df": sleep_df,
         "recovery_df": recovery_df,
+        "recovery_flag_status": recovery_flag_status,
         "sleep_score_status": sleep_score_status,
+        "sickness_ranges": sickness_ranges,
+        "injury_ranges": injury_ranges,
         "execution_score_df": execution_score_df,
         "execution_score_fig": execution_score_fig,
         "weekly_review_df": weekly_review_df,

@@ -205,6 +205,45 @@ SLEEP_SCORE_TARGET = 85
 SLEEP_SCORE_WARNING_BELOW = 80
 SLEEP_SCORE_EXCELLENT_ABOVE = 88
 
+# --- Health status (sickness/injury) & recovery baseline flags -------------
+#
+# daily_log.health_status: one of these per calendar day, defaulting to
+# "none" when blank (data._DEFAULT_VALUES). Drives two things:
+#   1. Which days get excluded from the RHR/HRV/sleep-score 28-day baseline
+#      window (metrics.recovery_trend) -- a sick/injured day's abnormal
+#      reading shouldn't drag the "normal" reference range toward it and
+#      dull future sensitivity.
+#   2. Which chart gets a red background band (plotting._shade_flagged_days/
+#      dashboard's Altair equivalent): "sickness" bands RHR/HRV/sleep score
+#      (the metrics it plausibly disturbs), "injury" bands shin score and
+#      training load (same reasoning, different system).
+HEALTH_STATUS_VALUES = ["none", "sickness", "injury"]
+HEALTH_STATUS_NONE = "none"
+
+# Baseline window (days) for the RHR/HRV/sleep-score deviation check -- much
+# longer than the existing 7-day "current" trend average, used as the
+# reference range that current value is compared against in SDs. One shared
+# window for all three rather than per-metric tuning -- simpler to reason
+# about, and 28d sits inside the acceptable range for all three.
+RECOVERY_BASELINE_WINDOW_DAYS = 28
+
+# Minimum number of non-flagged days required inside the baseline window
+# before its mean/SD are considered meaningful enough to compute a z-score
+# from -- otherwise a handful of points produces a wild, meaningless SD
+# early in the log (or right after a long flagged stretch).
+RECOVERY_BASELINE_MIN_DAYS = 10
+
+# How many SDs the current (7-day) value must deviate from the baseline
+# mean, in the "bad" direction, to count as an individual flag. 1.0 SD is
+# the common threshold in HRV-guided-training literature/apps -- treat as a
+# starting point, tune once you have a feel for how often it fires.
+RECOVERY_FLAG_SD_THRESHOLD = 1.0
+
+# 2+ simultaneous individual flags (RHR high / HRV low / sleep score low)
+# counts as a real combined signal, rather than blending the three into one
+# fabricated composite score.
+RECOVERY_FLAG_COMBINED_THRESHOLD = 2
+
 # --- Sprint distance estimates (mechanical exponential accel model) --------
 #
 # v(t) = v_max * (1 - exp(-t/tau)), calibrated from exactly two KPI-test

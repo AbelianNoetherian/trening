@@ -181,6 +181,37 @@ def _shade_blocks(
         )
 
 
+def _shade_flagged_days(
+    fig: go.Figure,
+    ranges: list,
+    label: str,
+    row: Optional[int] = None,
+    col: Optional[int] = None,
+) -> None:
+    """
+    Red band over each [start, end] flagged-day range (metrics.
+    flagged_date_ranges) -- e.g. an injury stretch on the shin/training-load
+    charts. One vrect per contiguous range rather than per day, and each
+    day's actual width is padded by 12h on both sides so a single flagged
+    day still reads as a visible band rather than a hairline.
+    """
+    kwargs = {"row": row, "col": col or 1} if row is not None else {}
+    for i, (start, end) in enumerate(ranges):
+        fig.add_vrect(
+            x0=start - pd.Timedelta(hours=12),
+            x1=end + pd.Timedelta(hours=12),
+            fillcolor=STATUS_CRITICAL,
+            opacity=0.22,
+            line_width=0,
+            annotation_text=label if i == 0 else None,
+            annotation_position="top left",
+            annotation_font_color=STATUS_CRITICAL,
+            annotation_font_size=10,
+            layer="below",
+            **kwargs,
+        )
+
+
 def _padded_range(
     values, pad: float, floor: Optional[float] = None, ceiling: Optional[float] = None
 ) -> tuple:
@@ -221,14 +252,18 @@ def _single_point_xrange(dates) -> Optional[tuple]:
     return None
 
 
-def plot_shin_trend(shin_series: pd.Series) -> Optional[go.Figure]:
+def plot_shin_trend(
+    shin_series: pd.Series, injury_ranges: Optional[list] = None
+) -> Optional[go.Figure]:
     """
     Shin score over time (0 good -> 3 critical background bands), with
     rolling 7/28-day AVERAGE lines for trend smoothing. The rolling WORST
     (max) -- the number that actually drives the traffic-light/spike rule --
     is called out as a fixed text annotation instead of its own line, so it
     reads as a current status rather than another (jagged, step-y) trend to
-    parse.
+    parse. injury_ranges (metrics.flagged_date_ranges(daily_log_df,
+    "injury")) shades logged injury stretches so a shin-score dip during one
+    doesn't read as an unexplained trend.
     """
     if shin_series.empty:
         return None
@@ -253,6 +288,8 @@ def plot_shin_trend(shin_series: pd.Series) -> Optional[go.Figure]:
             (3, STATUS_CRITICAL),
         ],
     )
+    if injury_ranges:
+        _shade_flagged_days(fig, injury_ranges, "injury")
     fig.add_trace(
         go.Scatter(
             x=rolling_7_avg.index,
@@ -341,8 +378,15 @@ def plot_readiness(readiness_df: pd.DataFrame) -> Optional[go.Figure]:
     return _apply_theme(fig)
 
 
-def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]:
-    """Two-panel figure: daily training load bars, and ACWR line with a reference band."""
+def plot_training_load(
+    daily_load, acwr_df: pd.DataFrame, injury_ranges: Optional[list] = None
+) -> Optional[go.Figure]:
+    """
+    Two-panel figure: daily training load bars, and ACWR line with a
+    reference band. injury_ranges (metrics.flagged_date_ranges(daily_log_df,
+    "injury")) shades logged injury stretches on both panels -- a load drop
+    during one is expected, not a training gap to worry about.
+    """
     if daily_load.empty or acwr_df.empty:
         return None
     fig = make_subplots(
@@ -362,6 +406,8 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
         row=1,
         col=1,
     )
+    if injury_ranges:
+        _shade_flagged_days(fig, injury_ranges, "injury", row=1, col=1)
 
     # A dark "halo" line under the bright one keeps it legible over every
     # color in the gradient behind it, not just some of them. Added before
@@ -394,6 +440,8 @@ def plot_training_load(daily_load, acwr_df: pd.DataFrame) -> Optional[go.Figure]
         row=2,
         col=1,
     )
+    if injury_ranges:
+        _shade_flagged_days(fig, injury_ranges, "injury", row=2, col=1)
 
     # Continuous risk gradient rather than one flat "safer" band: good
     # (0.8-1.3) fading out to warning/serious/critical on both sides --

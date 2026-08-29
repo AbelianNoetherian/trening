@@ -138,6 +138,7 @@ function onDailyLogFormSubmit(e) {
       map['sleep_score'] || '',
       map['hrv'] || '',
       map['Bodyweight (kg)'] || '',
+      map['Health status'] || 'none',
       map['Notes'] || ''
     ];
 

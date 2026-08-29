@@ -13,6 +13,7 @@ Run: streamlit run src/dashboard.py
 """
 
 import altair as alt
+import pandas as pd
 import streamlit as st
 
 import block_a_plan
@@ -40,6 +41,26 @@ def _build_context(tables: dict) -> dict:
 
 def _metric(label: str, value: str, delta: str | None = None) -> None:
     st.metric(label, value, delta=delta)
+
+
+def _flagged_band_chart(ranges: list):
+    """
+    Altair red background band(s) for flagged date ranges (metrics.
+    flagged_date_ranges), meant to be layered under a line chart via `+`
+    (e.g. `_flagged_band_chart(ranges) + line_chart`) -- omitting y/y2
+    encoding makes mark_rect span the chart's full height automatically.
+    Returns None (nothing to layer) when there are no ranges.
+    """
+    if not ranges:
+        return None
+    bands_df = pd.DataFrame(
+        [{"start": start, "end": end + pd.Timedelta(days=1)} for start, end in ranges]
+    )
+    return (
+        alt.Chart(bands_df)
+        .mark_rect(opacity=0.22, color="#de3210")
+        .encode(x="start:T", x2="end:T")
+    )
 
 
 def _padded_line_chart(
@@ -448,6 +469,28 @@ def _render_recovery(ctx: dict) -> None:
     if recovery_df is None or recovery_df.empty:
         st.info("No RHR/HRV/sleep score logged yet.")
         return
+
+    flag_status = ctx.get("recovery_flag_status") or {}
+    if flag_status.get("available"):
+        if flag_status["combined_flag"]:
+            st.warning(
+                f"{flag_status['flag_count']} recovery flags active as of "
+                f"{flag_status['date'].date()}: {', '.join(flag_status['flagged_metrics'])} "
+                f"-- {config.RECOVERY_FLAG_COMBINED_THRESHOLD}+ at once is treated as a real "
+                "signal, not noise from one metric."
+            )
+        elif flag_status["flag_count"] == 1:
+            st.caption(
+                f"1 recovery flag active ({flag_status['flagged_metrics'][0]}) as of "
+                f"{flag_status['date'].date()} -- below the "
+                f"{config.RECOVERY_FLAG_COMBINED_THRESHOLD}-flag threshold, treated as noise."
+            )
+        each_vs_baseline = f"vs. a {config.RECOVERY_BASELINE_WINDOW_DAYS}-day baseline (illness/injury days excluded)."
+        st.caption(
+            f"Flags: RHR high, HRV low, sleep score low, each {config.RECOVERY_FLAG_SD_THRESHOLD:g} SD "
+            + each_vs_baseline
+        )
+
     cols = st.columns(3)
     for col, metric, label, unit in zip(
         cols,
@@ -482,6 +525,7 @@ def _render_recovery(ctx: dict) -> None:
             config.SLEEP_SCORE_MAX,
         ),
     ]
+    sickness_band = _flagged_band_chart(ctx.get("sickness_ranges") or [])
     for metric_col, avg_col, label, pad, floor, ceiling in panels:
         st.caption(label)
         long_df = recovery_df.melt(
@@ -502,6 +546,8 @@ def _render_recovery(ctx: dict) -> None:
                 color=alt.Color("series:N", title=None),
             )
         )
+        if sickness_band is not None:
+            chart = sickness_band + chart
         st.altair_chart(chart, width=800)
 
 
