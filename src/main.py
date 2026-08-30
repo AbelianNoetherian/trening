@@ -11,7 +11,9 @@ import argparse
 
 import pandas as pd
 
-import block_a_plan
+import block_a_data
+import block_b_data
+import block_plan
 import config
 import data
 import metrics
@@ -181,13 +183,21 @@ def build_context(tables: dict) -> dict:
         trend_df = metrics.jump_trend(sprint_full, exercise)
         jump_sections.append({"exercise": exercise, "trend_df": trend_df})
 
-    # Today's Block A session plan (dashboard "Today" tab). Block A's real
+    # Today's block/session plan (dashboard "Today" tab). Each block's real
     # start (per sessions.csv's block column) is authoritative; config's
-    # BLOCK_CALENDAR is only the fallback for before any "A" session is logged.
+    # BLOCK_CALENDAR is only the fallback for before any session with that
+    # block is logged. Registered in chronological order -- see
+    # block_plan.resolve_todays_plan for why that matters (first match wins).
     today = pd.Timestamp.now().normalize()
-    block_a_start = next(
-        (start for name, start, _ in config.BLOCK_CALENDAR if name == "A"), None
-    )
+
+    def _fallback_start(key: str):
+        return next((start for name, start, _ in config.BLOCK_CALENDAR if name == key), None)
+
+    block_registry = {
+        "A": (block_a_data.BLOCK_A, _fallback_start("A")),
+        "B": (block_b_data.BLOCK_B, _fallback_start("B")),
+    }
+
     weekly_summary = metrics.weekly_summary(
         sessions_df,
         sprint_full,
@@ -219,10 +229,10 @@ def build_context(tables: dict) -> dict:
     )
 
     e1rm_by_exercise = {s["exercise"]: s["latest_e1rm"] for s in strength_sections}
-    today_plan = block_a_plan.todays_plan(
+    today_plan = block_plan.resolve_todays_plan(
         sessions_df,
+        block_registry,
         today,
-        fallback_start=block_a_start,
         e1rm_by_exercise=e1rm_by_exercise,
     )
     today_plan["shin_traffic_light"] = shin_traffic_light

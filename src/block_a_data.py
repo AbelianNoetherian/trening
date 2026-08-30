@@ -1,19 +1,8 @@
 """
-Structured week-by-week session plan for Block A, transcribed by hand from
-docs/block_a_plan.md (weight-room/jump/sprint prescriptions) and
-docs/sprint_program.md Section 3 (weekly template / weekday -> slot mapping).
-
-This is deliberately hand-maintained data, not a markdown parser: the plan
-docs are explicit that gym loads and sprint volumes are "reference starting
-points, not commandments" (RPE and bar speed decide the real number), so
-there's nothing to gain from parsing the tables live. If block_a_plan.md
-changes, update WEEKS here to match.
-
-%1RM-anchored lifts (S1 gym contrast, S3 main lift, S3 upper maintenance)
-are stored as PctLift, not a baked-in kg, and resolved against live e1RM
-data (ctx["strength_sections"]) at render time via todays_plan()'s
-e1rm_by_exercise argument -- so the actual kg shown tracks logged strength
-progress instead of staying pinned to the numbers this doc had at write time.
+Block A's week-by-week data, transcribed by hand from docs/block_a_plan.md
+(weight-room/jump/sprint prescriptions). Engine (PctLift resolution, weekday
+-> slot mapping, week-number/today's-plan logic) lives in block_plan.py --
+this module only supplies the data.
 
 Deviation from block_a_plan.md, by request: the doc alternates the S3 main
 lift between trap bar deadlift (odd weeks) and box/back squat (even weeks),
@@ -21,30 +10,12 @@ with the S1 gym-contrast lift being "whichever lift you didn't do Thursday".
 For this block that's overridden to a fixed split instead: S1 gym contrast
 is always box_squat, S3 main lift is always back_squat, every week --
 trap bar deadlift isn't programmed in Block A under this override.
-
-Only Block A is covered. Blocks B/C/etc. have no detailed day-by-day plan
-written yet -- todays_plan() returns in_block_a=False outside Block A's date
-range so callers can fall back to a generic message.
 """
 
-from typing import Optional
-
-import pandas as pd
+from block_plan import BlockPlan, PctLift
 
 N_WEEKS = 7
 DELOAD_WEEK = 4
-
-# Monday=0 ... Sunday=6 (Python's date.weekday()), per sprint_program.md
-# Section 3's weekly template. Wed/Sun are rest days (walks fine).
-WEEKDAY_SLOT = {
-    0: "S1",
-    1: "S2",
-    2: None,
-    3: "S3",
-    4: "S4",
-    5: "S5",
-    6: None,
-}
 
 SLOT_NAMES = {
     "S1": "S1 -- Speed + gym contrast (Mon)",
@@ -53,88 +24,6 @@ SLOT_NAMES = {
     "S4": "S4 -- Speed / speed-endurance (Fri)",
     "S5": "S5 -- Explosive + bike (Sat)",
 }
-
-# --- %1RM resolution ------------------------------------------------------
-
-# Doc-stated 1RMs (sprint_program.md intro: bench 120, ATG squat 140,
-# deadlift 180, strict press 70 kg) -- used only when an exercise has no
-# logged e1RM yet. box_squat has no doc-stated baseline (it's not one of the
-# lifts named in the intro), so a missing box_squat e1RM falls through to a
-# "log a set" placeholder instead of a guessed number.
-FALLBACK_1RM_KG = {
-    "back_squat": 140.0,
-    "trap_bar_deadlift": 180.0,
-    "bench_press": 120.0,
-    "strict_press": 70.0,
-}
-
-_ROUND_KG = 2.5
-
-
-def _round_to(value: float, increment: float = _ROUND_KG) -> float:
-    return round(value / increment) * increment
-
-
-class PctLift:
-    """
-    A %1RM-anchored prescription. Plain data until resolve() converts it to
-    display text against a live {exercise: e1rm_kg} lookup.
-    """
-
-    def __init__(
-        self,
-        exercise: str,
-        pct: float,
-        sets_reps: str,
-        rpe=None,
-        note: Optional[str] = None,
-    ):
-        self.exercise = exercise
-        self.pct = pct
-        self.sets_reps = sets_reps
-        self.rpe = rpe
-        self.note = note
-
-    def resolve(self, e1rm_by_exercise: dict) -> str:
-        e1rm = (e1rm_by_exercise or {}).get(self.exercise)
-        if e1rm is not None:
-            source = f"e1RM ({e1rm:.1f} kg)"
-        else:
-            e1rm = FALLBACK_1RM_KG.get(self.exercise)
-            source = (
-                f"doc-reference 1RM ({e1rm:.1f} kg), no e1RM logged yet"
-                if e1rm is not None
-                else None
-            )
-
-        if e1rm is None:
-            text = (
-                f"{self.sets_reps} @ {self.pct:.0%} {self.exercise} 1RM -- no e1RM logged "
-                f"yet for {self.exercise}, log a set to get a computed weight."
-            )
-        else:
-            weight = _round_to(self.pct * e1rm)
-            text = f"{self.sets_reps} @ {weight:g} kg ({self.pct:.0%} of {self.exercise}'s {source})"
-            if self.rpe is not None:
-                text += f", RPE {self.rpe}"
-        if self.note:
-            text += f" -- {self.note}"
-        return text
-
-
-def _resolve_detail(detail, e1rm_by_exercise: dict):
-    if isinstance(detail, PctLift):
-        return detail.resolve(e1rm_by_exercise)
-    if isinstance(detail, (list, tuple)):
-        return " + ".join(_resolve_detail(part, e1rm_by_exercise) for part in detail)
-    return detail
-
-
-def _resolve_items(items, e1rm_by_exercise: dict):
-    return [
-        (label, _resolve_detail(detail, e1rm_by_exercise)) for label, detail in items
-    ]
-
 
 # --- Static (non-%1RM) building blocks ------------------------------------
 
@@ -262,7 +151,7 @@ WEEKS = {
     4: {
         "theme": "Deload + test",
         "S1": {
-            "session_types": ["KPI-TEST"],
+            "session_types": ["TEST"],
             "items": [
                 (
                     "KPI test (fresh, standardized warm-up)",
@@ -365,67 +254,6 @@ WEEKS = {
     },
 }
 
-
-def block_a_week_number(
-    sessions_df: pd.DataFrame, today: pd.Timestamp, fallback_start: Optional[str] = None
-) -> Optional[int]:
-    """
-    Which Block A week (1-7) `today` falls in.
-
-    Anchors week 1 to the Monday of the ISO week containing the earliest
-    sessions.csv row logged with block == "A" -- the logged block is the
-    authoritative source (see config.BLOCK_CALENDAR's docstring), so this
-    self-corrects if Block A actually starts later/earlier than the rough
-    calendar guess. Falls back to `fallback_start` (config.BLOCK_CALENDAR's
-    "A" entry) only when no "A" session has been logged yet. Returns None if
-    today is before the anchor week or beyond week 7.
-    """
-    a_dates = sessions_df.loc[sessions_df["block"] == "A", "date"].dropna()
-    if not a_dates.empty:
-        anchor = a_dates.min().normalize()
-    elif fallback_start is not None:
-        anchor = pd.Timestamp(fallback_start)
-    else:
-        return None
-
-    anchor -= pd.Timedelta(days=anchor.weekday())  # snap back to that week's Monday
-    today = pd.Timestamp(today).normalize()
-    days = (today - anchor).days
-    if days < 0:
-        return None
-    week = days // 7 + 1
-    return int(week) if week <= N_WEEKS else None
-
-
-def todays_plan(
-    sessions_df: pd.DataFrame,
-    today: Optional[pd.Timestamp] = None,
-    fallback_start: Optional[str] = None,
-    e1rm_by_exercise: Optional[dict] = None,
-) -> dict:
-    """
-    Assemble the Block A plan entry for `today` (defaults to now).
-
-    Returns a dict always containing "in_block_a" and "date"; when
-    in_block_a is True it also has "week", "is_deload", "slot" (None on a
-    rest day) and, on a training day, "slot_name" and "plan". %1RM-anchored
-    items in "plan" are resolved to concrete kg using `e1rm_by_exercise`
-    (a {exercise: latest_e1rm_kg} lookup, e.g. built from
-    ctx["strength_sections"]) -- omit it to get the raw %/doc-reference text.
-    """
-    today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
-    week = block_a_week_number(sessions_df, today, fallback_start)
-    result: dict = {"in_block_a": week is not None, "date": today}
-    if week is None:
-        return result
-
-    slot = WEEKDAY_SLOT[today.weekday()]
-    result.update({"week": week, "is_deload": week == DELOAD_WEEK, "slot": slot})
-    if slot is not None:
-        session = WEEKS[week][slot]
-        result["slot_name"] = SLOT_NAMES[slot]
-        result["plan"] = {
-            "session_types": session["session_types"],
-            "items": _resolve_items(session["items"], e1rm_by_exercise or {}),
-        }
-    return result
+BLOCK_A = BlockPlan(
+    key="A", n_weeks=N_WEEKS, deload_week=DELOAD_WEEK, weeks=WEEKS, slot_names=SLOT_NAMES
+)

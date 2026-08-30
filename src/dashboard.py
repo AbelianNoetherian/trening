@@ -16,7 +16,6 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-import block_a_plan
 import config
 import data
 import main
@@ -98,15 +97,15 @@ def _padded_line_chart(
 
 def _render_today(ctx: dict) -> None:
     plan = ctx.get("today_plan") or {}
-    if not plan.get("in_block_a"):
+    if not plan.get("in_block"):
         st.info(
-            "Today isn't inside Block A (per sessions.csv's logged block, or the "
-            "config fallback calendar if nothing's logged yet). The day-by-day plan "
-            "overview only covers Block A so far."
+            "Today isn't inside a block with a detailed day-by-day plan yet (per "
+            "sessions.csv's logged block, or the config fallback calendar if nothing's "
+            "logged yet). Currently covered: Block A, Block B."
         )
         return
 
-    header = f"Block A -- Week {plan['week']} of {block_a_plan.N_WEEKS}"
+    header = f"Block {plan['block_key']} -- Week {plan['week']} of {plan['n_weeks']}"
     if plan["is_deload"]:
         header += " (deload + test)"
     st.subheader(header)
