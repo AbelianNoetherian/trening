@@ -231,7 +231,9 @@ def resolve_todays_plan(
     """
     today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
     for block_key, (block, fallback_start) in registry.items():
-        week = block_week_number(sessions_df, today, block_key, block.n_weeks, fallback_start)
+        week = block_week_number(
+            sessions_df, today, block_key, block.n_weeks, fallback_start
+        )
         if week is not None:
             return _plan_for_week(block, week, today, e1rm_by_exercise)
     return {"in_block": False, "date": today}

@@ -255,5 +255,9 @@ WEEKS = {
 }
 
 BLOCK_A = BlockPlan(
-    key="A", n_weeks=N_WEEKS, deload_week=DELOAD_WEEK, weeks=WEEKS, slot_names=SLOT_NAMES
+    key="A",
+    n_weeks=N_WEEKS,
+    deload_week=DELOAD_WEEK,
+    weeks=WEEKS,
+    slot_names=SLOT_NAMES,
 )
