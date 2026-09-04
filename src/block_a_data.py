@@ -120,7 +120,11 @@ WEEKS = {
             _UPPER_EVEN,
             _CALF_TIB,
         ),
-        "S4": _s4("ACC-S: 5x15 m heavy sled march + 4x20 m light sled + 3x20 m free"),
+        "S4": _s4(
+            "ACC-S: 5-6x10 m heavy sled march (full turf length, heavy load) + "
+            "ACC-H: 4x20 m hill (swapped in for the light-sled/free portion -- "
+            "the gym's turf is only 10m, not enough room for those)"
+        ),
         "S5": _s5(
             "Box jump + broad jump: 4x4 boxes + 3x4 broad.",
             "4x3 @ ~45 kg.",
@@ -200,7 +204,10 @@ WEEKS = {
             _UPPER_ODD,
             _CALF_TIB,
         ),
-        "S4": _s4("ACC-S: 4x20 m light sled + 4x20 m free"),
+        "S4": _s4(
+            "ACC-H: 4x20 m hill + 3x20 m track accel (swapped in for the light-sled/"
+            "free session -- the gym's turf is only 10m, not enough room for those)"
+        ),
         "S5": _s5(
             "Hurdle hops (~35-40 cm), 4x4.",
             "4x3 @ ~50 kg.",

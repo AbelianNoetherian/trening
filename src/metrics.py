@@ -1674,7 +1674,9 @@ def recovery_trend(daily_log_df: pd.DataFrame) -> pd.DataFrame:
 
     if "health_status" in daily_log_df.columns:
         df["health_status"] = (
-            daily_log_df.loc[df.index, "health_status"].fillna(config.HEALTH_STATUS_NONE).values
+            daily_log_df.loc[df.index, "health_status"]
+            .fillna(config.HEALTH_STATUS_NONE)
+            .values
         )
     else:
         df["health_status"] = config.HEALTH_STATUS_NONE
@@ -1724,7 +1726,11 @@ def recovery_flag_status(recovery_df: pd.DataFrame) -> dict:
     if recovery_df.empty:
         return {"available": False}
     latest = recovery_df.iloc[-1]
-    labels = {"rhr_flag": "RHR high", "hrv_flag": "HRV low", "sleep_score_flag": "sleep score low"}
+    labels = {
+        "rhr_flag": "RHR high",
+        "hrv_flag": "HRV low",
+        "sleep_score_flag": "sleep score low",
+    }
     flagged = [label for col, label in labels.items() if bool(latest.get(col))]
     return {
         "available": True,

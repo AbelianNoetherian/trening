@@ -56,8 +56,20 @@ _UPPER_ODD = [PctLift("bench_press", 0.80, "4x4"), "weighted pull-up 3x5"]
 _UPPER_EVEN = [PctLift("strict_press", 0.80, "3x3"), "row 3x8"]
 
 
-def _s3(main_lift_exercise: str, main_lift_pct: float, sets_reps: str, rpe, accessory: str, upper, calf_tib: str) -> dict:
-    label = "Main lift -- back squat" if main_lift_exercise == "back_squat" else "Main lift -- trap bar deadlift"
+def _s3(
+    main_lift_exercise: str,
+    main_lift_pct: float,
+    sets_reps: str,
+    rpe,
+    accessory: str,
+    upper,
+    calf_tib: str,
+) -> dict:
+    label = (
+        "Main lift -- back squat"
+        if main_lift_exercise == "back_squat"
+        else "Main lift -- trap bar deadlift"
+    )
     return {
         "session_types": ["GYM-H"],
         "items": [
@@ -94,7 +106,9 @@ WEEKS = {
             ],
         },
         "S2": {"session_types": ["BIKE-Z"], "items": [("Easy bike", _S2_NORMAL)]},
-        "S3": _s3("back_squat", 0.78, "4x5", 7, "Hip thrust 3x8.", _UPPER_ODD, _CALF_TIB),
+        "S3": _s3(
+            "back_squat", 0.78, "4x5", 7, "Hip thrust 3x8.", _UPPER_ODD, _CALF_TIB
+        ),
         "S4": {
             "session_types": ["ACC-1"],
             "items": [("Accel maintenance", "ACC-1: 6x30m, trainers.")],
@@ -118,7 +132,15 @@ WEEKS = {
             ],
         },
         "S2": {"session_types": ["BIKE-Z"], "items": [("Easy bike", _S2_NORMAL)]},
-        "S3": _s3("trap_bar_deadlift", 0.80, "4x4", "7-8", "Nordic curl 3x5-6.", _UPPER_EVEN, _CALF_TIB),
+        "S3": _s3(
+            "trap_bar_deadlift",
+            0.80,
+            "4x4",
+            "7-8",
+            "Nordic curl 3x5-6.",
+            _UPPER_EVEN,
+            _CALF_TIB,
+        ),
         "S4": {
             "session_types": ["ACC-H"],
             "items": [("Accel maintenance", "ACC-H: 6x30m hill, trainers.")],
@@ -172,7 +194,15 @@ WEEKS = {
             ],
         },
         "S2": {"session_types": ["BIKE-Z"], "items": [("Easy bike", _S2_DELOAD)]},
-        "S3": _s3("trap_bar_deadlift", 0.65, "3x3", 6, "Hip thrust (deload) 2x8, light.", _UPPER_EVEN, _CALF_TIB_DELOAD),
+        "S3": _s3(
+            "trap_bar_deadlift",
+            0.65,
+            "3x3",
+            6,
+            "Hip thrust (deload) 2x8, light.",
+            _UPPER_EVEN,
+            _CALF_TIB_DELOAD,
+        ),
         "S4": {
             "session_types": [],
             "items": [("Sprint", "Light or rest.")],
@@ -196,10 +226,20 @@ WEEKS = {
             ],
         },
         "S2": {"session_types": ["BIKE-Z"], "items": [("Easy bike", _S2_NORMAL)]},
-        "S3": _s3("back_squat", 0.82, "4x4", "7-8", "Weighted step-up 3x6-8/leg.", _UPPER_ODD, _CALF_TIB),
+        "S3": _s3(
+            "back_squat",
+            0.82,
+            "4x4",
+            "7-8",
+            "Weighted step-up 3x6-8/leg.",
+            _UPPER_ODD,
+            _CALF_TIB,
+        ),
         "S4": {
             "session_types": ["MV-2"],
-            "items": [("MaxV bridge", "MV-2: 3x60m (30m build + 30m hold @98%), spikes.")],
+            "items": [
+                ("MaxV bridge", "MV-2: 3x60m (30m build + 30m hold @98%), spikes.")
+            ],
         },
         "S5": _s5(
             "Depth drops (new this block -- land-and-stick, not land-and-rejump)",
@@ -220,7 +260,15 @@ WEEKS = {
             ],
         },
         "S2": {"session_types": ["BIKE-Z"], "items": [("Easy bike", _S2_NORMAL)]},
-        "S3": _s3("trap_bar_deadlift", 0.85, "3x3", 8, "RDL 3x8, small progression from wk3.", _UPPER_EVEN, _CALF_TIB),
+        "S3": _s3(
+            "trap_bar_deadlift",
+            0.85,
+            "3x3",
+            8,
+            "RDL 3x8, small progression from wk3.",
+            _UPPER_EVEN,
+            _CALF_TIB,
+        ),
         "S4": {
             "session_types": ["MV-2"],
             "items": [("MaxV bridge", "MV-2: 3-4x60m, spikes.")],
@@ -244,7 +292,9 @@ WEEKS = {
             ],
         },
         "S2": {"session_types": ["BIKE-Z"], "items": [("Easy bike", _S2_NORMAL)]},
-        "S3": _s3("back_squat", 0.89, "3x2", 8, "Nordic curl 3x6-7.", _UPPER_ODD, _CALF_TIB),
+        "S3": _s3(
+            "back_squat", 0.89, "3x2", 8, "Nordic curl 3x6-7.", _UPPER_ODD, _CALF_TIB
+        ),
         "S4": {
             "session_types": ["MV-2"],
             "items": [("MaxV bridge", "MV-2: 4x60m, block-closing quality, spikes.")],
@@ -260,5 +310,9 @@ WEEKS = {
 }
 
 BLOCK_B = BlockPlan(
-    key="B", n_weeks=N_WEEKS, deload_week=DELOAD_WEEK, weeks=WEEKS, slot_names=SLOT_NAMES
+    key="B",
+    n_weeks=N_WEEKS,
+    deload_week=DELOAD_WEEK,
+    weeks=WEEKS,
+    slot_names=SLOT_NAMES,
 )

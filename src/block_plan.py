@@ -17,6 +17,14 @@ against live e1RM data (ctx["strength_sections"]) at render time via
 resolve_todays_plan()'s e1rm_by_exercise argument -- so the actual kg shown
 tracks logged strength progress instead of staying pinned to the numbers a
 doc had at write time.
+
+Standing facility constraint (as of Block A, applies to any future block's
+sled/accel prescriptions): the primary gym's sled surface is only 10m of
+turf -- long enough for heavy sled work (short by nature anyway), not for
+light-sled or free-run accel reps, which need more like 20m+. When writing
+a new block's WEEKS, prescribe heavy sled at ~10m and substitute hill or
+track accelerations for what would otherwise be light-sled/free work,
+rather than assuming a full-length sled runway.
 """
 
 from dataclasses import dataclass
