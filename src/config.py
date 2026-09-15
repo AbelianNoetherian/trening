@@ -98,6 +98,29 @@ BLOCK_CALENDAR = [
     ("TIME_TRIALS", "2027-07-01", "2027-07-21"),
 ]
 
+# Manually-recorded week repeats, per block key -- for when a week gets
+# disrupted enough (travel, illness, weather) that the plan should repeat it
+# rather than march on: {block_key: [{"date": "YYYY-MM-DD", "reason": "..."}]}.
+# `date` is any date that falls inside the disrupted week; block_plan.py's
+# block_week_number() shifts every later week back by one for each entry,
+# so the ISO week *after* the one containing `date` gets the same plan-week
+# number again instead of advancing, and the block simply runs a week longer.
+# Logging is unaffected -- sessions.csv keeps whatever real dates/session
+# types get logged, and adherence/recaps (metrics.py) are computed off real
+# calendar weeks, not plan-week numbers, so nothing there needs adjusting.
+# Add an entry here when it happens; entries can stay forever, they're inert
+# once their block is in the past.
+BLOCK_WEEK_REPEATS = {
+    "A": [
+        {
+            "date": "2026-09-15",
+            "reason": "Travel shifted training days around and weather cancelled "
+            "the S1 track session -- week 7 repeats, block continues one week "
+            "longer than planned.",
+        },
+    ],
+}
+
 # Readiness check (Section 7): convert a HIGH day to LOW if today's SLJ is
 # this fraction below the rolling 2-week best.
 READINESS_DROP_THRESHOLD = 0.06  # 6%, midpoint of the program's 5-7% guideline

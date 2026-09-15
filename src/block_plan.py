@@ -150,12 +150,57 @@ def _resolve_items(items, e1rm_by_exercise: dict):
 # --- Which block/week "today" falls in --------------------------------------
 
 
+def _monday_of(date: pd.Timestamp) -> pd.Timestamp:
+    date = pd.Timestamp(date).normalize()
+    return date - pd.Timedelta(days=date.weekday())
+
+
+def repeat_shift_days(repeats: Optional[list], today: pd.Timestamp) -> int:
+    """
+    Total anchor shift (in days) from config.BLOCK_WEEK_REPEATS-style entries
+    that have taken effect by `today`. Each entry's `date` marks a disrupted
+    week; the shift for that entry only kicks in from the *following* Monday
+    onward (the disrupted week itself still shows its original, unshifted
+    week number) and is worth a flat 7 days -- repeating a week always pushes
+    everything after it back by exactly one week, regardless of how much of
+    the disrupted week was actually completed.
+    """
+    if not repeats:
+        return 0
+    today = pd.Timestamp(today).normalize()
+    shift = 0
+    for entry in repeats:
+        effective_from = _monday_of(entry["date"]) + pd.Timedelta(days=7)
+        if today >= effective_from:
+            shift += 7
+    return shift
+
+
+def active_repeat_note(repeats: Optional[list], today: pd.Timestamp) -> Optional[str]:
+    """
+    The reason text for a repeat entry if `today` falls within its disrupted
+    week or the repeat week right after it (a two-week window starting the
+    Monday of the disrupted week) -- used to banner the Today tab while the
+    repeat is actually relevant, not forever after.
+    """
+    if not repeats:
+        return None
+    today = pd.Timestamp(today).normalize()
+    for entry in repeats:
+        start = _monday_of(entry["date"])
+        end = start + pd.Timedelta(days=13)
+        if start <= today <= end:
+            return entry["reason"]
+    return None
+
+
 def block_week_number(
     sessions_df: pd.DataFrame,
     today: pd.Timestamp,
     block_key: str,
     n_weeks: int,
     fallback_start: Optional[str] = None,
+    repeats: Optional[list] = None,
 ) -> Optional[int]:
     """
     Which week (1-n_weeks) of block `block_key` `today` falls in.
@@ -168,6 +213,11 @@ def block_week_number(
     entry for this key) only when no session with this block has been
     logged yet. Returns None if today is before the anchor week or beyond
     week n_weeks.
+
+    `repeats` (config.BLOCK_WEEK_REPEATS.get(block_key)) pushes the anchor
+    back by 7 days per entry that has taken effect by `today` -- see
+    repeat_shift_days(). This is how a disrupted week (travel, illness,
+    weather) gets repeated instead of the plan silently advancing past it.
     """
     block_dates = sessions_df.loc[sessions_df["block"] == block_key, "date"].dropna()
     if not block_dates.empty:
@@ -179,6 +229,7 @@ def block_week_number(
 
     anchor -= pd.Timedelta(days=anchor.weekday())  # snap back to that week's Monday
     today = pd.Timestamp(today).normalize()
+    anchor += pd.Timedelta(days=repeat_shift_days(repeats, today))
     days = (today - anchor).days
     if days < 0:
         return None
@@ -191,6 +242,7 @@ def _plan_for_week(
     week: int,
     today: pd.Timestamp,
     e1rm_by_exercise: Optional[dict],
+    repeats: Optional[list] = None,
 ) -> dict:
     result: dict = {
         "in_block": True,
@@ -200,6 +252,7 @@ def _plan_for_week(
         "n_weeks": block.n_weeks,
         "is_deload": week == block.deload_week,
         "slot": WEEKDAY_SLOT[today.weekday()],
+        "repeat_note": active_repeat_note(repeats, today),
     }
     slot = result["slot"]
     if slot is not None:
@@ -221,27 +274,31 @@ def resolve_todays_plan(
     """
     Assemble the plan entry for `today` (defaults to now), trying each
     registered block in turn -- `registry` is {block_key: (BlockPlan,
-    fallback_start)}, tried in the dict's iteration order (insertion order
-    in Python, so register blocks chronologically). The first block whose
+    fallback_start, repeats)}, tried in the dict's iteration order (insertion
+    order in Python, so register blocks chronologically). `repeats` is
+    config.BLOCK_WEEK_REPEATS.get(block_key) (or None/[] if that block has no
+    entries) -- see block_week_number()'s docstring. The first block whose
     date-anchored week range contains `today` wins; blocks aren't expected
     to overlap, but insertion order still makes the pick deterministic.
 
     Returns a dict always containing "in_block" and "date"; when "in_block"
     is True it also has "block_key", "week", "n_weeks", "is_deload", "slot"
-    (None on a rest day) and, on a training day, "slot_name" and "plan".
-    %1RM-anchored items in "plan" are resolved to concrete kg using
-    `e1rm_by_exercise` (a {exercise: latest_e1rm_kg} lookup, e.g. built from
-    ctx["strength_sections"]) -- omit it to get the raw %/doc-reference text.
+    (None on a rest day), "repeat_note" (a reason string if `today` falls
+    within an active week-repeat, else None) and, on a training day,
+    "slot_name" and "plan". %1RM-anchored items in "plan" are resolved to
+    concrete kg using `e1rm_by_exercise` (a {exercise: latest_e1rm_kg}
+    lookup, e.g. built from ctx["strength_sections"]) -- omit it to get the
+    raw %/doc-reference text.
 
     Returns {"in_block": False, "date": today} if today falls in none of the
     registered blocks (e.g. no detailed plan written yet for the active
     block, or between blocks) -- callers fall back to a generic message.
     """
     today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
-    for block_key, (block, fallback_start) in registry.items():
+    for block_key, (block, fallback_start, repeats) in registry.items():
         week = block_week_number(
-            sessions_df, today, block_key, block.n_weeks, fallback_start
+            sessions_df, today, block_key, block.n_weeks, fallback_start, repeats
         )
         if week is not None:
-            return _plan_for_week(block, week, today, e1rm_by_exercise)
+            return _plan_for_week(block, week, today, e1rm_by_exercise, repeats)
     return {"in_block": False, "date": today}

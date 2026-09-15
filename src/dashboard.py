@@ -110,6 +110,9 @@ def _render_today(ctx: dict) -> None:
         header += " (deload + test)"
     st.subheader(header)
 
+    if plan.get("repeat_note"):
+        st.info(f"Schedule adjusted: {plan['repeat_note']}")
+
     tl = plan.get("shin_traffic_light") or {}
     if tl.get("color") == "unknown":
         st.caption(

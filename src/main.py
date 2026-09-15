@@ -194,8 +194,16 @@ def build_context(tables: dict) -> dict:
         return next((start for name, start, _ in config.BLOCK_CALENDAR if name == key), None)
 
     block_registry = {
-        "A": (block_a_data.BLOCK_A, _fallback_start("A")),
-        "B": (block_b_data.BLOCK_B, _fallback_start("B")),
+        "A": (
+            block_a_data.BLOCK_A,
+            _fallback_start("A"),
+            config.BLOCK_WEEK_REPEATS.get("A"),
+        ),
+        "B": (
+            block_b_data.BLOCK_B,
+            _fallback_start("B"),
+            config.BLOCK_WEEK_REPEATS.get("B"),
+        ),
     }
 
     weekly_summary = metrics.weekly_summary(
