@@ -194,47 +194,74 @@ def active_repeat_note(repeats: Optional[list], today: pd.Timestamp) -> Optional
     return None
 
 
-def block_week_number(
-    sessions_df: pd.DataFrame,
-    today: pd.Timestamp,
-    block_key: str,
-    n_weeks: int,
-    fallback_start: Optional[str] = None,
-    repeats: Optional[list] = None,
-) -> Optional[int]:
+def _block_anchors(sessions_df: pd.DataFrame, registry: dict) -> list:
     """
-    Which week (1-n_weeks) of block `block_key` `today` falls in.
+    Week-1 Monday for every registered block, as [(block, anchor, repeats)]
+    in registry (chronological) order.
 
-    Anchors week 1 to the Monday of the ISO week containing the earliest
-    sessions.csv row logged with that block key -- the logged block is the
-    authoritative source (see config.BLOCK_CALENDAR's docstring), so this
-    self-corrects if a block actually starts later/earlier than the rough
-    calendar guess. Falls back to `fallback_start` (config.BLOCK_CALENDAR's
-    entry for this key) only when no session with this block has been
-    logged yet. Returns None if today is before the anchor week or beyond
-    week n_weeks.
-
-    `repeats` (config.BLOCK_WEEK_REPEATS.get(block_key)) pushes the anchor
-    back by 7 days per entry that has taken effect by `today` -- see
-    repeat_shift_days(). This is how a disrupted week (travel, illness,
-    weather) gets repeated instead of the plan silently advancing past it.
+    A block with logged sessions anchors to the Monday of its earliest one --
+    the logged block column is authoritative. A block with nothing logged yet
+    is chained off the block before it: it starts the Monday after that block
+    ends, where "ends" is the later of its planned length (n_weeks plus one
+    week per repeat entry) and the week after its last logged session (so an
+    unrecorded overrun still pushes the next block back). Only the first block
+    in the chain ever uses its config.BLOCK_CALENDAR fallback_start -- fixed
+    calendar dates for later blocks would ignore every delay before them.
     """
-    block_dates = sessions_df.loc[sessions_df["block"] == block_key, "date"].dropna()
-    if not block_dates.empty:
-        anchor = block_dates.min().normalize()
-    elif fallback_start is not None:
-        anchor = pd.Timestamp(fallback_start)
-    else:
-        return None
+    anchors = []
+    prev_end = None
+    for key, (block, fallback_start, repeats) in registry.items():
+        logged = sessions_df.loc[sessions_df["block"] == key, "date"].dropna()
+        if not logged.empty:
+            anchor = _monday_of(logged.min())
+        elif prev_end is not None:
+            anchor = prev_end
+        elif fallback_start is not None:
+            anchor = _monday_of(fallback_start)
+        else:
+            continue
+        planned_end = anchor + pd.Timedelta(weeks=block.n_weeks + len(repeats or []))
+        prev_end = (
+            max(planned_end, _monday_of(logged.max()) + pd.Timedelta(weeks=1))
+            if not logged.empty
+            else planned_end
+        )
+        anchors.append((block, anchor, repeats))
+    return anchors
 
-    anchor -= pd.Timedelta(days=anchor.weekday())  # snap back to that week's Monday
-    today = pd.Timestamp(today).normalize()
-    anchor += pd.Timedelta(days=repeat_shift_days(repeats, today))
-    days = (today - anchor).days
-    if days < 0:
-        return None
-    week = days // 7 + 1
-    return int(week) if week <= n_weeks else None
+
+def locate_plan_week(
+    sessions_df: pd.DataFrame, registry: dict, date: pd.Timestamp
+) -> tuple:
+    """
+    (BlockPlan, week, repeats) for the plan-week `date` falls in, or
+    (None, None, None) if it's outside every registered block.
+
+    Week number counts from the block's anchor (see _block_anchors), pushed
+    back 7 days per config.BLOCK_WEEK_REPEATS entry that has taken effect by
+    `date` (see repeat_shift_days). If two blocks' ranges overlap (a block
+    started early, before the previous one's plan ran out), the most
+    recently started block wins -- starting it is the authoritative signal.
+    """
+    date = pd.Timestamp(date).normalize()
+    for block, anchor, repeats in reversed(_block_anchors(sessions_df, registry)):
+        days = (date - anchor - pd.Timedelta(days=repeat_shift_days(repeats, date))).days
+        if days < 0:
+            continue
+        week = days // 7 + 1
+        if week <= block.n_weeks:
+            return block, int(week), repeats
+    return None, None, None
+
+
+def planned_session_types(block: BlockPlan, week: int) -> set:
+    """Every session_type code any slot in that block-week prescribes."""
+    return {
+        code
+        for session in block.weeks[week].values()
+        if isinstance(session, dict)
+        for code in session["session_types"]
+    }
 
 
 def _plan_for_week(
@@ -272,14 +299,12 @@ def resolve_todays_plan(
     e1rm_by_exercise: Optional[dict] = None,
 ) -> dict:
     """
-    Assemble the plan entry for `today` (defaults to now), trying each
-    registered block in turn -- `registry` is {block_key: (BlockPlan,
-    fallback_start, repeats)}, tried in the dict's iteration order (insertion
-    order in Python, so register blocks chronologically). `repeats` is
-    config.BLOCK_WEEK_REPEATS.get(block_key) (or None/[] if that block has no
-    entries) -- see block_week_number()'s docstring. The first block whose
-    date-anchored week range contains `today` wins; blocks aren't expected
-    to overlap, but insertion order still makes the pick deterministic.
+    Assemble the plan entry for `today` (defaults to now). `registry` is
+    {block_key: (BlockPlan, fallback_start, repeats)} in chronological order
+    -- later blocks' start dates are chained off earlier ones, see
+    _block_anchors(). `repeats` is config.BLOCK_WEEK_REPEATS.get(block_key)
+    (None/[] if that block has none). Which block/week `today` lands in is
+    decided by locate_plan_week().
 
     Returns a dict always containing "in_block" and "date"; when "in_block"
     is True it also has "block_key", "week", "n_weeks", "is_deload", "slot"
@@ -295,10 +320,7 @@ def resolve_todays_plan(
     block, or between blocks) -- callers fall back to a generic message.
     """
     today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
-    for block_key, (block, fallback_start, repeats) in registry.items():
-        week = block_week_number(
-            sessions_df, today, block_key, block.n_weeks, fallback_start, repeats
-        )
-        if week is not None:
-            return _plan_for_week(block, week, today, e1rm_by_exercise, repeats)
-    return {"in_block": False, "date": today}
+    block, week, repeats = locate_plan_week(sessions_df, registry, today)
+    if block is None:
+        return {"in_block": False, "date": today}
+    return _plan_for_week(block, week, today, e1rm_by_exercise, repeats)

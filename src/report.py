@@ -284,7 +284,7 @@ def generate_report(ctx: dict) -> str:
     header = [
         "# Training log report",
         f"_Generated {ctx['generated_at']:%Y-%m-%d %H:%M}_",
-        f"Current block (approx., from calendar): **{ctx.get('current_block') or 'unknown'}**",
+        f"Current block: **{ctx.get('current_block') or 'unknown'}**",
         "",
     ]
     sections = [

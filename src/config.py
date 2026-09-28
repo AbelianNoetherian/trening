@@ -102,12 +102,12 @@ BLOCK_CALENDAR = [
 # disrupted enough (travel, illness, weather) that the plan should repeat it
 # rather than march on: {block_key: [{"date": "YYYY-MM-DD", "reason": "..."}]}.
 # `date` is any date that falls inside the disrupted week; block_plan.py's
-# block_week_number() shifts every later week back by one for each entry,
+# locate_plan_week() shifts every later week back by one for each entry,
 # so the ISO week *after* the one containing `date` gets the same plan-week
-# number again instead of advancing, and the block simply runs a week longer.
-# Logging is unaffected -- sessions.csv keeps whatever real dates/session
-# types get logged, and adherence/recaps (metrics.py) are computed off real
-# calendar weeks, not plan-week numbers, so nothing there needs adjusting.
+# number again instead of advancing, and the block simply runs a week longer
+# (a not-yet-logged next block's start is pushed back to match). Logging is
+# unaffected -- sessions.csv keeps whatever real dates/session types get
+# logged.
 # Add an entry here when it happens; entries can stay forever, they're inert
 # once their block is in the past.
 BLOCK_WEEK_REPEATS = {

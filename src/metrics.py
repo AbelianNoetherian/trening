@@ -8,7 +8,7 @@ functions guard against sparse/missing data by returning an empty result
 sparse for a while.
 """
 
-from typing import Optional
+from typing import Callable, Optional
 
 import numpy as np
 import pandas as pd
@@ -878,20 +878,34 @@ def readiness_flags(daily_log_df: pd.DataFrame) -> pd.DataFrame:
 # --- Adherence & program-rule compliance --------------------------------
 
 
-def weekly_adherence(sessions_df: pd.DataFrame) -> pd.DataFrame:
+def weekly_adherence(
+    sessions_df: pd.DataFrame,
+    expected_categories: Optional[Callable[[pd.Timestamp], Optional[set]]] = None,
+) -> pd.DataFrame:
     """
-    For each ISO week, check that each of the weekly template's categories
+    For each ISO week, check that each expected weekly-template category
     (config.WEEKLY_TEMPLATE_CATEGORIES) was logged at least once, by
     session_type -- not by weekday, since real sessions move days and the
     same type code can satisfy more than one slot. Returns one row per week
-    with the count logged, any missing category names, and 'week_complete'
-    (False for the still-in-progress current week, which will always look
-    like it's "missing" categories that just haven't happened yet).
+    with the count logged, the expected and any missing category names, and
+    'week_complete' (False for the still-in-progress current week, which will
+    always look like it's "missing" categories that just haven't happened yet).
+
+    `expected_categories(week_monday)` narrows a week to the categories its
+    block plan actually prescribes (e.g. no block so far programs anything in
+    "speed_secondary", and deload/test weeks drop the S4 sprint) -- returning
+    None, or omitting the callable, falls back to the full template.
     """
     df = sessions_df.dropna(subset=["date"]).copy()
     if df.empty:
         return pd.DataFrame(
-            columns=["week", "sessions_logged", "missing_categories", "week_complete"]
+            columns=[
+                "week",
+                "sessions_logged",
+                "expected_categories",
+                "missing_categories",
+                "week_complete",
+            ]
         )
     # to_period("W-SUN") spans Monday-Sunday (pandas' period-freq anchor
     # letter is the *last* day of the period, so "W-SUN" is the Mon-Sun ISO
@@ -903,15 +917,20 @@ def weekly_adherence(sessions_df: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for week, group in df.groupby("week"):
         logged_types = set(group["session_type"].dropna())
+        expected = expected_categories(week.start_time) if expected_categories else None
+        if expected is None:
+            expected = set(config.WEEKLY_TEMPLATE_CATEGORIES)
+        expected = [c for c in config.WEEKLY_TEMPLATE_CATEGORIES if c in expected]
         missing = [
             category
-            for category, codes in config.WEEKLY_TEMPLATE_CATEGORIES.items()
-            if not (logged_types & codes)
+            for category in expected
+            if not (logged_types & config.WEEKLY_TEMPLATE_CATEGORIES[category])
         ]
         rows.append(
             {
                 "week": str(week.start_time.date()),
                 "sessions_logged": len(group),
+                "expected_categories": expected,
                 "missing_categories": missing,
                 "week_complete": week.end_time.normalize() <= today,
             }
@@ -1074,18 +1093,21 @@ def _completed_and_next_span(sessions_df: pd.DataFrame, key_col: str) -> Optiona
 
 
 def _adherence_in_range(
-    sessions_df: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp
+    sessions_df: pd.DataFrame,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    expected_categories: Optional[Callable[[pd.Timestamp], Optional[set]]] = None,
 ) -> dict:
     """
     Completed vs. planned session-slots over [start, end], derived from
-    weekly_adherence()'s per-week coverage of config.WEEKLY_TEMPLATE_
-    CATEGORIES (5 categories/week) rather than a raw session count -- two
-    sessions logged under the same category (or an unfilled auto-stub)
-    shouldn't inflate/deflate the score. A week is counted if any part of it
-    overlaps [start, end] (its full 5-slot quota still counts, matching
-    weekly_adherence() treating in-progress weeks the same as complete ones).
+    weekly_adherence()'s per-week coverage of each week's expected template
+    categories rather than a raw session count -- two sessions logged under
+    the same category (or an unfilled auto-stub) shouldn't inflate/deflate
+    the score. A week is counted if any part of it overlaps [start, end] (its
+    full quota still counts, matching weekly_adherence() treating in-progress
+    weeks the same as complete ones).
     """
-    adherence_df = weekly_adherence(sessions_df)
+    adherence_df = weekly_adherence(sessions_df, expected_categories)
     if adherence_df.empty:
         return {"completed": 0, "planned": 0, "pct": None}
     week_start = pd.to_datetime(adherence_df["week"])
@@ -1093,11 +1115,8 @@ def _adherence_in_range(
     in_range = adherence_df[(week_end >= start) & (week_start <= end)]
     if in_range.empty:
         return {"completed": 0, "planned": 0, "pct": None}
-    n_categories = len(config.WEEKLY_TEMPLATE_CATEGORIES)
-    planned = n_categories * len(in_range)
-    completed = sum(
-        n_categories - len(missing) for missing in in_range["missing_categories"]
-    )
+    planned = sum(len(expected) for expected in in_range["expected_categories"])
+    completed = planned - sum(len(missing) for missing in in_range["missing_categories"])
     return {
         "completed": completed,
         "planned": planned,
@@ -1210,6 +1229,7 @@ def _recap_stats(
     daily_log_df: pd.DataFrame,
     start: pd.Timestamp,
     end: pd.Timestamp,
+    expected_categories: Optional[Callable[[pd.Timestamp], Optional[set]]] = None,
 ) -> dict:
     """
     _range_totals() plus the extra fields a recap (as opposed to the live
@@ -1269,7 +1289,7 @@ def _recap_stats(
         "worst_shin_score": int(period_shin.max()) if not period_shin.empty else None,
         "sprint_pr_board": sprint_pr_board(range_sprint),
         "jump_pr_board": jump_pr_board(range_sprint),
-        "adherence": _adherence_in_range(sessions_df, start, end),
+        "adherence": _adherence_in_range(sessions_df, start, end, expected_categories),
         "e1rm_progress": _e1rm_progress_in_range(
             strength_full, daily_log_df, start, end
         ),
@@ -1284,6 +1304,7 @@ def block_recap(
     weekly_review_df: pd.DataFrame,
     daily_log_df: pd.DataFrame,
     today: Optional[pd.Timestamp] = None,
+    expected_categories: Optional[Callable[[pd.Timestamp], Optional[set]]] = None,
 ) -> Optional[dict]:
     """
     Recap of the most recently completed program block (by sessions.block),
@@ -1312,6 +1333,7 @@ def block_recap(
         daily_log_df,
         span["start"],
         span["end"],
+        expected_categories,
     )
     pb_progress = (
         _pb_progress(
@@ -1346,6 +1368,7 @@ def year_recap(
     weekly_review_df: pd.DataFrame,
     daily_log_df: pd.DataFrame,
     today: Optional[pd.Timestamp] = None,
+    expected_categories: Optional[Callable[[pd.Timestamp], Optional[set]]] = None,
 ) -> Optional[dict]:
     """Same idea as block_recap(), keyed by calendar year instead of the block column."""
     today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
@@ -1381,6 +1404,7 @@ def year_recap(
         daily_log_df,
         year_start,
         year_end,
+        expected_categories,
     )
     pb_progress = (
         _pb_progress(

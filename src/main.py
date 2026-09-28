@@ -98,11 +98,36 @@ def build_context(tables: dict) -> dict:
     monotony_df = metrics.monotony_strain(daily_load)
     training_load_fig = plotting.plot_training_load(daily_load, acwr_df, injury_ranges)
 
+    # Block plans, registered in chronological order: each block's real start
+    # (per sessions.csv's block column) is authoritative; a not-yet-logged
+    # block is chained off the end of the one before it, and config's
+    # BLOCK_CALENDAR only seeds the first -- see block_plan._block_anchors.
+    def _fallback_start(key: str):
+        return next((start for name, start, _ in config.BLOCK_CALENDAR if name == key), None)
+
+    block_registry = {
+        key: (block, _fallback_start(key), config.BLOCK_WEEK_REPEATS.get(key))
+        for key, block in (("A", block_a_data.BLOCK_A), ("B", block_b_data.BLOCK_B))
+    }
+
+    def expected_categories(week_monday: pd.Timestamp):
+        block, week, _ = block_plan.locate_plan_week(
+            sessions_df, block_registry, week_monday
+        )
+        if block is None:
+            return None
+        planned = block_plan.planned_session_types(block, week)
+        return {
+            category
+            for category, codes in config.WEEKLY_TEMPLATE_CATEGORIES.items()
+            if codes & planned
+        }
+
     # Sprint volume / rotation / adherence / fatigue
     volume_check_df = metrics.sprint_volume_check(sprint_full)
     sprint_volume_fig = plotting.plot_weekly_sprint_volume(volume_check_df)
     surface_repeats_df = metrics.surface_rotation_check(sessions_df)
-    adherence_df = metrics.weekly_adherence(sessions_df)
+    adherence_df = metrics.weekly_adherence(sessions_df, expected_categories)
     fatigue_df = metrics.session_fatigue_dropoff(sprint_full)
 
     # Strength: one section per logged exercise
@@ -183,28 +208,7 @@ def build_context(tables: dict) -> dict:
         trend_df = metrics.jump_trend(sprint_full, exercise)
         jump_sections.append({"exercise": exercise, "trend_df": trend_df})
 
-    # Today's block/session plan (dashboard "Today" tab). Each block's real
-    # start (per sessions.csv's block column) is authoritative; config's
-    # BLOCK_CALENDAR is only the fallback for before any session with that
-    # block is logged. Registered in chronological order -- see
-    # block_plan.resolve_todays_plan for why that matters (first match wins).
     today = pd.Timestamp.now().normalize()
-
-    def _fallback_start(key: str):
-        return next((start for name, start, _ in config.BLOCK_CALENDAR if name == key), None)
-
-    block_registry = {
-        "A": (
-            block_a_data.BLOCK_A,
-            _fallback_start("A"),
-            config.BLOCK_WEEK_REPEATS.get("A"),
-        ),
-        "B": (
-            block_b_data.BLOCK_B,
-            _fallback_start("B"),
-            config.BLOCK_WEEK_REPEATS.get("B"),
-        ),
-    }
 
     weekly_summary = metrics.weekly_summary(
         sessions_df,
@@ -225,6 +229,7 @@ def build_context(tables: dict) -> dict:
         tables["weekly_review"],
         tables["daily_log"],
         today,
+        expected_categories,
     )
     year_recap = metrics.year_recap(
         sessions_df,
@@ -234,6 +239,7 @@ def build_context(tables: dict) -> dict:
         tables["weekly_review"],
         tables["daily_log"],
         today,
+        expected_categories,
     )
 
     e1rm_by_exercise = {s["exercise"]: s["latest_e1rm"] for s in strength_sections}
@@ -259,7 +265,7 @@ def build_context(tables: dict) -> dict:
 
     return {
         "generated_at": pd.Timestamp.now(),
-        "current_block": metrics.infer_block(pd.Timestamp.now()),
+        "current_block": today_plan.get("block_key") or metrics.infer_block(today),
         "today_plan": today_plan,
         "weekly_summary": weekly_summary,
         "block_recap": block_recap,
