@@ -55,6 +55,7 @@ function onSprintRepFormSubmit(e) {
       map['Rep no.'] || '',
       map['Exercise'] || '',
       map['Distance (m)'] || '',
+      map['run_in_m'] || '',
       map['Start type'] || '',
       map['Time (s)'] || '',
       map['Timing method'] || '',

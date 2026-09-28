@@ -38,6 +38,7 @@ _NUMERIC_COLUMNS = {
     "sprint_reps": [
         "rep_no",
         "distance_m",
+        "run_in_m",
         "time_s",
         "rest_min",
         "intensity_pct",

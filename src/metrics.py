@@ -941,6 +941,16 @@ def weekly_adherence(
 # --- Weekly summary (Overview tab) ---------------------------------------
 
 
+def _run_distance_m(df: pd.DataFrame) -> pd.Series:
+    """
+    Metres actually run per rep, for volume: the timed distance_m plus any
+    untimed build-up logged as run_in_m (e.g. a 20 m fly after a 30 m run-in
+    counts as 50 m). Speed metrics keep using distance_m alone.
+    """
+    run_in = df["run_in_m"].fillna(0) if "run_in_m" in df.columns else 0
+    return df["distance_m"] + run_in
+
+
 def _range_totals(
     sessions_df: pd.DataFrame,
     sprint_full: pd.DataFrame,
@@ -986,7 +996,7 @@ def _range_totals(
         "avg_execution_score": float(exec_scores.mean())
         if not exec_scores.empty
         else None,
-        "total_sprint_distance_m": float(range_sprint["distance_m"].sum(skipna=True)),
+        "total_sprint_distance_m": float(_run_distance_m(range_sprint).sum(skipna=True)),
         "total_bike_distance_km": float(range_bike["distance_km"].sum(skipna=True)),
         "total_bike_duration_min": float(range_bike["duration_min"].sum(skipna=True)),
         "total_volume_kg": float(volume.sum(skipna=True)),
@@ -1439,7 +1449,7 @@ def sprint_volume_check(sprint_full: pd.DataFrame) -> pd.DataFrame:
     entries (no distance_m) are naturally excluded.
     """
     df = sprint_full[sprint_full["session_type"].isin(config.SPEED_SESSION_TYPES)]
-    df = df[df["distance_m"].notna()]
+    df = df[df["distance_m"].notna()].assign(run_distance_m=_run_distance_m)
     if df.empty:
         return pd.DataFrame(
             columns=[
@@ -1450,7 +1460,7 @@ def sprint_volume_check(sprint_full: pd.DataFrame) -> pd.DataFrame:
             ]
         )
     grouped = df.groupby("date", as_index=False).agg(
-        total_distance_m=("distance_m", "sum"),
+        total_distance_m=("run_distance_m", "sum"),
         session_type=("session_type", lambda s: "+".join(sorted(set(s)))),
     )
     low, high = config.SPRINT_VOLUME_RANGE_M

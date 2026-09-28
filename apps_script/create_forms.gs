@@ -194,7 +194,7 @@ function createSprintRepForm(ss) {
   const category = form.addMultipleChoiceItem().setTitle('Category').setRequired(true);
 
   const sprintPage = form.addPageBreakItem().setTitle('Sprint rep');
-  addRepDetailItems(form, SPRINT_EXERCISES, { distance: true, startType: true, time: true, intensity: true, jump: false });
+  addRepDetailItems(form, SPRINT_EXERCISES, { distance: true, runIn: true, startType: true, time: true, intensity: true, jump: false });
   sprintPage.setGoToPage(FormApp.PageNavigationType.SUBMIT);
 
   const drillPage = form.addPageBreakItem().setTitle('Drill rep');
@@ -218,6 +218,8 @@ function addRepDetailItems(form, exerciseList, opts) {
   addDropdown(form, 'Exercise', exerciseList);
   addNumberQuestion(form, 'Rep no.', true);
   if (opts.distance) addNumberQuestion(form, 'Distance (m)');
+  // Untimed build-up before the timed segment (e.g. fly reps): counts toward volume only.
+  if (opts.runIn) addNumberQuestion(form, 'run_in_m');
   if (opts.startType) addDropdown(form, 'Start type', START_TYPES, false);
   if (opts.time) addNumberQuestion(form, 'Time (s)');
   addDropdown(form, 'Timing method', TIMING_METHODS, false);
