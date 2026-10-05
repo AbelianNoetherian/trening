@@ -251,9 +251,11 @@ def build_context(tables: dict) -> dict:
     )
     today_plan["shin_traffic_light"] = shin_traffic_light
     today_plan["readiness_flagged_today"] = readiness_flagged_today
-    today_plan["logged_today"] = sessions_df.loc[
-        sessions_df["date"] == today,
+    week_start = today - pd.Timedelta(days=today.weekday())
+    today_plan["logged_this_week"] = sessions_df.loc[
+        (sessions_df["date"] >= week_start) & (sessions_df["date"] <= today),
         [
+            "date",
             "session_type",
             "duration_min",
             "session_rpe",

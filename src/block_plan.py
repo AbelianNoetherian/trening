@@ -280,15 +280,16 @@ def _plan_for_week(
         "is_deload": week == block.deload_week,
         "slot": WEEKDAY_SLOT[today.weekday()],
         "repeat_note": active_repeat_note(repeats, today),
+        "week_plan": {
+            slot: {
+                "slot_name": block.slot_names[slot],
+                "session_types": session["session_types"],
+                "items": _resolve_items(session["items"], e1rm_by_exercise or {}),
+            }
+            for slot, session in block.weeks[week].items()
+            if slot in block.slot_names
+        },
     }
-    slot = result["slot"]
-    if slot is not None:
-        session = block.weeks[week][slot]
-        result["slot_name"] = block.slot_names[slot]
-        result["plan"] = {
-            "session_types": session["session_types"],
-            "items": _resolve_items(session["items"], e1rm_by_exercise or {}),
-        }
     return result
 
 
@@ -308,12 +309,14 @@ def resolve_todays_plan(
 
     Returns a dict always containing "in_block" and "date"; when "in_block"
     is True it also has "block_key", "week", "n_weeks", "is_deload", "slot"
-    (None on a rest day), "repeat_note" (a reason string if `today` falls
-    within an active week-repeat, else None) and, on a training day,
-    "slot_name" and "plan". %1RM-anchored items in "plan" are resolved to
-    concrete kg using `e1rm_by_exercise` (a {exercise: latest_e1rm_kg}
-    lookup, e.g. built from ctx["strength_sections"]) -- omit it to get the
-    raw %/doc-reference text.
+    (today's scheduled slot by weekday, None on a rest day), "repeat_note" (a
+    reason string if `today` falls within an active week-repeat, else None)
+    and "week_plan": every session of the plan-week as {slot: {"slot_name",
+    "session_types", "items"}}, so sessions can be previewed or done in a
+    different order than the weekday template. %1RM-anchored items are
+    resolved to concrete kg using `e1rm_by_exercise` (a {exercise:
+    latest_e1rm_kg} lookup, e.g. built from ctx["strength_sections"]) --
+    omit it to get the raw %/doc-reference text.
 
     Returns {"in_block": False, "date": today} if today falls in none of the
     registered blocks (e.g. no detailed plan written yet for the active

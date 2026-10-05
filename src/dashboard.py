@@ -95,7 +95,7 @@ def _padded_line_chart(
     st.altair_chart(chart, width=800)
 
 
-def _render_today(ctx: dict) -> None:
+def _render_this_week(ctx: dict) -> None:
     plan = ctx.get("today_plan") or {}
     if not plan.get("in_block"):
         st.info(
@@ -131,22 +131,35 @@ def _render_today(ctx: dict) -> None:
             "2-week best) -- consider converting today's HIGH session to tempo/bike/skills."
         )
 
-    slot = plan.get("slot")
-    if slot is None:
-        st.info("Rest day (Wed/Sun) -- walks fine.")
+    week_plan = plan["week_plan"]
+    slots = list(week_plan)
+    today_slot = plan.get("slot")
+    if today_slot is None:
+        st.caption("Today is a scheduled rest day (Wed/Sun) -- walks fine.")
     else:
-        session = plan["plan"]
-        st.markdown(f"### {plan['slot_name']}")
-        if session["session_types"]:
-            st.caption("Session type(s): " + ", ".join(session["session_types"]))
-        for label, detail in session["items"]:
-            st.markdown(f"**{label}:** {detail}")
+        st.caption(f"Scheduled for today: {week_plan[today_slot]['slot_name']}")
 
-    logged = plan.get("logged_today") or []
+    selected = st.selectbox(
+        "Session",
+        slots,
+        index=slots.index(today_slot) if today_slot in slots else 0,
+        format_func=lambda s: week_plan[s]["slot_name"],
+        help="Every session of this plan-week, so you can do them in a different "
+        "order than the weekday template. Logging works the same either way.",
+    )
+    session = week_plan[selected]
+    if session["session_types"]:
+        st.caption("Session type(s): " + ", ".join(session["session_types"]))
+    for label, detail in session["items"]:
+        st.markdown(f"**{label}:** {detail}")
+
+    logged = plan.get("logged_this_week") or []
     if logged:
         st.divider()
-        st.caption("Already logged today:")
-        st.dataframe(logged, hide_index=True)
+        st.caption("Logged this week:")
+        logged_df = pd.DataFrame(logged)
+        logged_df["date"] = logged_df["date"].dt.strftime("%a %d %b")
+        st.dataframe(logged_df, hide_index=True)
 
 
 def _render_recap(recap: dict | None, kind_label: str) -> bool:
@@ -744,7 +757,7 @@ def render() -> None:
 
     tabs = st.tabs(
         [
-            "Today",
+            "This week",
             "Overview",
             "Bodyweight",
             "Sleep",
@@ -757,7 +770,7 @@ def render() -> None:
         ]
     )
     with tabs[0]:
-        _render_today(ctx)
+        _render_this_week(ctx)
     with tabs[1]:
         _render_overview(ctx)
     with tabs[2]:
