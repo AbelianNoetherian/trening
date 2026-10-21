@@ -122,7 +122,7 @@ BLOCK_WEEK_REPEATS = {
 
     "B": [
             {
-                "date": "2026-10-19",
+                "date": "2026-10-12",
                 "reason": "Sick kids and busy schedule "
                 "the S1 track session -- week 3 repeats, block continues one week "
                 "longer than planned.",
