@@ -119,6 +119,15 @@ BLOCK_WEEK_REPEATS = {
             "longer than planned.",
         },
     ],
+
+    "B": [
+            {
+                "date": "2026-10-19",
+                "reason": "Sick kids and busy schedule "
+                "the S1 track session -- week 3 repeats, block continues one week "
+                "longer than planned.",
+            },
+        ],
 }
 
 # Readiness check (Section 7): convert a HIGH day to LOW if today's SLJ is
