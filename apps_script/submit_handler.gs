@@ -49,7 +49,7 @@ function onSprintRepFormSubmit(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const map = responseMap(e.response);
-    const date = normalizedDate(map['Date'], ss);
+    const date = normalizedDate(map['Date'], ss)
     const sessionType = map['Session type'];
     const sessionId = `${date}_${sessionType}`;
     ensureSessionStub(ss, date, sessionType);

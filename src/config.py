@@ -303,13 +303,13 @@ DEFAULT_BODYWEIGHT_KG = 76.0
 
 # --- Bodyweight goal -----------------------------------------------------
 
-# Target loss rate (midpoint of the 250-300 g/week goal). The target
-# trajectory is rate-driven from the first logged bodyweight, not pinned to
-# hit an exact total -- at this rate from mid-July it comfortably clears the
-# "4-5kg by end of year" goal, so the rate is treated as the authoritative
-# number and the total/date as a rough expectation, not a hard constraint.
-BODYWEIGHT_TARGET_KG_PER_WEEK = 0.275
-BODYWEIGHT_GOAL_DATE = "2026-12-31"
+# Target range (kg, inclusive). Replaced the 275 g/week loss trajectory on
+# 13 Nov 2026: weight has levelled off around 73.5-73.7 kg and any slow
+# drift down from here is fine, so "on target" is now simply being inside
+# the band. Status is judged on the 7-day average (BODYWEIGHT_AVG_DAYS) so
+# a single salty/dehydrated morning doesn't flip it.
+BODYWEIGHT_TARGET_RANGE_KG = (72.0, 74.0)
+BODYWEIGHT_AVG_DAYS = 7
 
 # --- Sleep -----------------------------------------------------------------
 

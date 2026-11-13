@@ -338,11 +338,7 @@ def _render_overview(ctx: dict) -> None:
     bw_df = ctx.get("bodyweight_df")
     if bw_df is not None and not bw_df.empty:
         latest = bw_df.iloc[-1]
-        cols[3].metric(
-            "Bodyweight",
-            f"{latest['bodyweight_kg']:.1f} kg",
-            "ahead of target" if latest["ahead_of_target"] else "behind target",
-        )
+        cols[3].metric("Bodyweight", f"{latest['bodyweight_kg']:.1f} kg", **_bw_status_delta(latest))
     else:
         cols[3].metric("Bodyweight", "no data")
 
@@ -436,41 +432,58 @@ def _render_overview(ctx: dict) -> None:
         st.altair_chart(bar + avg_line, width=800)
 
 
+def _bw_status_delta(row) -> dict:
+    """st.metric delta kwargs for a bodyweight_vs_goal row's range status."""
+    status = row["status"]
+    if status == "in range":
+        return {"delta": "in target range", "delta_color": "green", "delta_arrow": "off"}
+    return {
+        "delta": f"{status} target range",
+        "delta_color": "orange",
+        "delta_arrow": "up" if status == "above" else "down",
+    }
+
+
 def _render_bodyweight(ctx: dict) -> None:
     bw_df = ctx.get("bodyweight_df")
     if bw_df is None or bw_df.empty:
         st.info("No bodyweight logged yet.")
         return
+    low, high = config.BODYWEIGHT_TARGET_RANGE_KG
     latest = bw_df.iloc[-1]
-    delta = None
-    if len(bw_df) > 1:
-        delta = f"{latest['bodyweight_kg'] - bw_df['bodyweight_kg'].iloc[-2]:+.1f} kg"
-    _metric("Latest bodyweight", f"{latest['bodyweight_kg']:.1f} kg", delta)
-    st.caption(
-        f"Target: {latest['target_kg']:.1f} kg today, at a "
-        f"{config.BODYWEIGHT_TARGET_KG_PER_WEEK * 1000:.0f} g/week pace."
+    _metric("Latest bodyweight", f"{latest['bodyweight_kg']:.1f} kg")
+    st.metric(
+        f"{config.BODYWEIGHT_AVG_DAYS}-day average",
+        f"{latest['avg_kg']:.1f} kg",
+        **_bw_status_delta(latest),
     )
+    st.caption(f"Target range: {low:.0f}-{high:.0f} kg, judged on the {config.BODYWEIGHT_AVG_DAYS}-day average.")
 
     # A zero-anchored y-axis (st.line_chart's default) flattens a few kg of
-    # real fluctuation into a straight line -- zoom to the data's own range
-    # instead, padded by 1kg, so it stays sensible as the goal progresses.
-    long_df = bw_df.melt(
-        "date",
-        value_vars=["bodyweight_kg", "target_kg"],
-        var_name="series",
-        value_name="kg",
+    # real fluctuation into a straight line -- zoom to the data and the
+    # target band instead, padded by 1kg.
+    y_min = min(bw_df["bodyweight_kg"].min(), low) - 1
+    y_max = max(bw_df["bodyweight_kg"].max(), high) + 1
+    y_scale = alt.Scale(domain=[y_min, y_max])
+    band = (
+        alt.Chart(pd.DataFrame({"low": [low], "high": [high]}))
+        .mark_rect(color="#2a9d8f", opacity=0.15)
+        .encode(y=alt.Y("low:Q", scale=y_scale), y2="high:Q")
     )
-    y_min, y_max = long_df["kg"].min() - 1, long_df["kg"].max() + 1
-    chart = (
-        alt.Chart(long_df)
+    line = (
+        alt.Chart(bw_df)
         .mark_line(point=True)
         .encode(
             x=alt.X("date:T", title=None),
-            y=alt.Y("kg:Q", scale=alt.Scale(domain=[y_min, y_max]), title="kg"),
-            color=alt.Color("series:N", title=None),
+            y=alt.Y("bodyweight_kg:Q", scale=y_scale, title="kg"),
+            tooltip=[
+                alt.Tooltip("date:T", title="Date"),
+                alt.Tooltip("bodyweight_kg:Q", title="Bodyweight (kg)", format=".1f"),
+                alt.Tooltip("avg_kg:Q", title=f"{config.BODYWEIGHT_AVG_DAYS}-day avg (kg)", format=".1f"),
+            ],
         )
     )
-    st.altair_chart(chart, width=800)
+    st.altair_chart(band + line, width=800)
 
 
 def _render_sleep(ctx: dict) -> None:

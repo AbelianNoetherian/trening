@@ -274,11 +274,12 @@ def _section_bodyweight(ctx: dict) -> str:
     bw_df = ctx.get("bodyweight_df")
     if bw_df is not None and not bw_df.empty:
         latest = bw_df.iloc[-1]
-        status = "ahead of" if latest["ahead_of_target"] else "behind"
+        low, high = config.BODYWEIGHT_TARGET_RANGE_KG
         lines.append(
-            f"Latest: **{latest['bodyweight_kg']:.1f} kg** vs target "
-            f"**{latest['target_kg']:.1f} kg** ({status} target, "
-            f"{config.BODYWEIGHT_TARGET_KG_PER_WEEK * 1000:.0f} g/week pace).\n"
+            f"Latest: **{latest['bodyweight_kg']:.1f} kg**, "
+            f"{config.BODYWEIGHT_AVG_DAYS}-day average **{latest['avg_kg']:.1f} kg** "
+            f"({'in' if latest['status'] == 'in range' else latest['status']} "
+            f"target range {low:.0f}-{high:.0f} kg).\n"
         )
     else:
         lines.append("_(no data yet)_")

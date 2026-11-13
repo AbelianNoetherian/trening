@@ -286,3 +286,14 @@ def test_kpi_chart_splits_timing_methods():
     )
     fig = plotting.plot_kpi_trend(kpi, "fly_30m")
     assert sorted(trace.name for trace in fig.data) == ["photocell", "video240"]
+
+
+def test_bodyweight_target_range_uses_7_day_average():
+    log = pd.DataFrame({
+        "date": pd.to_datetime(["2026-11-01", "2026-11-05", "2026-11-06", "2026-11-20"]),
+        "bodyweight_kg": [73.6, 73.8, 74.4, 71.5],
+    })
+    out = metrics.bodyweight_vs_goal(log)
+    # 6 Nov: one 74.4 reading, but the 7-day avg (73.6, 73.8, 74.4) = 73.93 -> in range
+    assert out.loc[2, "avg_kg"] == pytest.approx(73.933, abs=1e-3)
+    assert list(out["status"]) == ["in range", "in range", "in range", "below"]

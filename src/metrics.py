@@ -1556,11 +1556,11 @@ def surface_rotation_check(sessions_df: pd.DataFrame) -> pd.DataFrame:
 
 def bodyweight_vs_goal(daily_log_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Logged bodyweight vs. a target trajectory of
-    config.BODYWEIGHT_TARGET_KG_PER_WEEK loss, anchored to the first logged
-    bodyweight value (whatever it was -- an early rough guess just makes the
-    anchor a bit noisy, not wrong in kind). 'ahead_of_target' is True where
-    actual weight is at or below the target for that date.
+    Logged bodyweight vs. the config.BODYWEIGHT_TARGET_RANGE_KG band.
+    'avg_kg' is the mean of the readings in the trailing
+    config.BODYWEIGHT_AVG_DAYS calendar days (just the reading itself when
+    logging is sparse), and 'status' ("below" / "in range" / "above") is
+    judged on that average, not the single reading.
     """
     df = (
         daily_log_df[["date", "bodyweight_kg"]]
@@ -1569,17 +1569,18 @@ def bodyweight_vs_goal(daily_log_df: pd.DataFrame) -> pd.DataFrame:
         .reset_index(drop=True)
     )
     if df.empty:
-        return pd.DataFrame(
-            columns=["date", "bodyweight_kg", "target_kg", "ahead_of_target"]
-        )
+        return pd.DataFrame(columns=["date", "bodyweight_kg", "avg_kg", "status"])
 
-    start_date = df["date"].iloc[0]
-    start_weight = df["bodyweight_kg"].iloc[0]
-    weeks_elapsed = (df["date"] - start_date).dt.days / 7.0
-    df["target_kg"] = (
-        start_weight - config.BODYWEIGHT_TARGET_KG_PER_WEEK * weeks_elapsed
+    low, high = config.BODYWEIGHT_TARGET_RANGE_KG
+    df["avg_kg"] = (
+        df.set_index("date")["bodyweight_kg"]
+        .rolling(f"{config.BODYWEIGHT_AVG_DAYS}D")
+        .mean()
+        .to_numpy()
     )
-    df["ahead_of_target"] = df["bodyweight_kg"] <= df["target_kg"]
+    df["status"] = np.select(
+        [df["avg_kg"] < low, df["avg_kg"] > high], ["below", "above"], "in range"
+    )
     return df
 
 
