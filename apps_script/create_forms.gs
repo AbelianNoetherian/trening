@@ -24,38 +24,52 @@
 
 const SESSION_TYPES = [
   'TEMPO', 'BIKE-Z', 'BIKE-P', 'BIKE-SE',
-  'GYM-H', 'GYM-C', 'GYM-E',
-  'ACC-1', 'ACC-H', 'ACC-S',
-  'MV-1', 'MV-W', 'MV-2',
+  'GYM-H', 'GYM-C', 'GYM-E', 'GYM-U',
+  'ACC-1', 'ACC-H', 'ACC-S', 'ACC-T',
+  'MV-1', 'MV-W', 'MV-2', 'SPR-60', 'GRP-SS',
   'SE-1', 'SE-2', 'SPE-1', 'SPE-2',
   'TEST', 'OTHER'
 ];
 
-const BLOCKS = ['INTRO', 'A', 'B', 'C', 'WINTER', 'A2', 'B2', 'C2', 'OTHER'];
+// Coach-run group session types: logged with sessions.external = 1 automatically.
+const GROUP_SESSION_TYPES = ['GRP-SS'];
+
+const BLOCKS = ['INTRO', 'A', 'B', 'C', 'D', 'E', 'A2', 'B2', 'C2', 'OTHER'];
 const HEALTH_STATUS_VALUES = ['none', 'sickness', 'injury'];
 const SURFACES = ['track', 'grass', 'hill', 'indoor', 'gym', 'bike', 'road', 'asphalt', 'other'];
 const FOOTWEAR = ['trainers', 'dragonfly2', 'sprint_spike', 'barefoot', 'none'];
 const SHIN_SCORES = ['0', '1', '2', '3'];
 const RPE_SCALE = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
-const TIMING_METHODS = ['video240', 'video60', 'freelap', 'garmin', 'hand', 'none'];
-const START_TYPES = ['standing', '3point', 'pushup', 'fly', 'blocks', 'n/a'];
+const TIMING_METHODS = ['photocell', 'video240', 'video60', 'hand', 'none'];
+const START_TYPES = ['standing', 'three_point', 'pushup', 'fly', 'block', 'rolling', 'n/a'];
+
+// Next-morning 0-3 niggle scores (daily_log), alongside the existing shin score.
+// Question titles are the exact column names, like run_in_m.
+const NIGGLE_SCORE_COLUMNS = ['calf_l', 'calf_r', 'achilles_l', 'achilles_r', 'ham_l', 'ham_r'];
 
 const SPRINT_EXERCISES = [
-  'grass_stride', 'standing_start', 'three_point_start', 'pushup_start', 'fly',
+  'grass_stride', 'standing_start', 'three_point_start', 'pushup_start', 'block_start',
+  'fly', 'sprint_60m',
   'hill_sprint', 'sled_march', 'sled_sprint_light', 'sled_sprint_free',
   'wicket_run', 'tempo_100m', 'se_rep', 'spe_rep'
 ];
 const DRILL_EXERCISES = ['a_march', 'a_skip', 'ankle_dribble', 'calf_dribble', 'knee_dribble', 'wall_drill'];
-const JUMP_EXERCISES = ['box_jump', 'broad_jump', 'hurdle_hop', 'depth_drop', 'depth_jump', 'slj', 'cmj', 'triple_jump', 'alt_leg_bounds', 'trap_bar_jump_squat', 'jump_squat'];
+const JUMP_EXERCISES = [
+  'box_jump', 'broad_jump', 'hurdle_hop', 'depth_drop', 'depth_jump', 'slj', 'cmj',
+  'triple_jump', 'alt_leg_bounds', 'single_leg_hop', 'speed_bound',
+  'trap_bar_jump_squat', 'jump_squat'
+];
 const STRENGTH_EXERCISES = [
-  'trap_bar_deadlift', 'back_squat', 'box_squat', 'hip_thrust', 'rdl', 'nordic_curl', 'weighted_stepup',
+  'trap_bar_deadlift', 'back_squat', 'front_squat', 'box_squat', 'rfe_split_squat',
+  'hip_thrust', 'rdl', 'nordic_curl', 'back_extension_sl', 'weighted_stepup',
   'calf_raise', 'soleus_iso_hold', 'tibialis_raise',
   'bench_press', 'weighted_pullup', 'strict_press', 'row',
-  'pallof_press', 'side_plank_row', 'copenhagen_plank', 'suitcase_carry', 'cable_chop', 'dead_bug',
-  'rotational_mb_throw', 'overhead_mb_throw', 'jump_squat'
+  'pallof_press', 'side_plank_row', 'copenhagen_plank', 'suitcase_carry', 'overhead_carry',
+  'cable_chop', 'dead_bug', 'ab_wheel',
+  'rotational_mb_throw', 'overhead_mb_throw', 'scoop_toss', 'trap_bar_jump_squat', 'jump_squat'
 ];
 const KPI_TESTS = [
-  '30m_standing', 'fly_30m', 'fly_20m', '150m_test', '300m_test',
+  '30m_standing', '30m_block', '60m_block', 'fly_30m', 'fly_20m', '150m_test', '300m_test',
   'standing_long_jump', 'counter_movement_jump', 'bodyweight'
 ];
 
@@ -178,6 +192,10 @@ function createSessionForm(ss) {
     .setHelpText('Soleus iso holds, 1-legged (weighted) raises, tib raises, etc -- whatever the mix was that day. Log an actual weighted standing calf raise set on the Strength Set form separately if you did one.')
     .setChoiceValues(['Yes']);
   addNotesQuestion(form);
+  form.addCheckboxItem()
+    .setTitle('Group session (coach-run)?')
+    .setHelpText('Tick for a coach-run session logged under another type. GRP-SS sessions are flagged automatically.')
+    .setChoiceValues(['Yes']);
 
   return form;
 }
@@ -240,7 +258,7 @@ function createStrengthSetForm(ss) {
   form.setDescription('One entry per set. Session type should match a GYM-H, GYM-C or GYM-E Session entry.');
 
   addDateQuestion(form);
-  addSessionTypeQuestion(form, ['GYM-H', 'GYM-C', 'GYM-E', 'OTHER']);
+  addSessionTypeQuestion(form, ['GYM-H', 'GYM-C', 'GYM-E', 'GYM-U', 'OTHER']);
   addDropdown(form, 'Exercise', STRENGTH_EXERCISES);
   addNumberQuestion(form, 'Set no.', true);
   addNumberQuestion(form, 'Load (kg)');
@@ -282,6 +300,10 @@ function createDailyLogForm(ss) {
   addNumberQuestion(form, 'Bodyweight (kg)');
   addDropdown(form, 'Health status', HEALTH_STATUS_VALUES, false);
   addNotesQuestion(form);
+  NIGGLE_SCORE_COLUMNS.forEach(col => {
+    addDropdown(form, col, SHIN_SCORES, false)
+      .setHelpText('Next-morning score, 0-3 (same scale as the shin score).');
+  });
 
   return form;
 }

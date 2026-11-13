@@ -149,6 +149,17 @@ def _section_alerts(ctx: dict) -> str:
                 f"-- add to exercises.csv/Sheet or fix a typo."
             )
 
+    niggle = ctx.get("niggle_gate") or {}
+    if niggle.get("active"):
+        parts = ", ".join(f"{part} {score}" for part, score in niggle["flags"].items())
+        lines.append(
+            f"- **Niggle gate active this week ({parts}):** no pogos/hurdle hops/depth "
+            "work, Sunday plyos light, strict stop rule Thursday."
+        )
+
+    for issue in ctx.get("data_issues", []):
+        lines.append(f"- **Data check:** {issue}")
+
     return "\n".join(lines)
 
 

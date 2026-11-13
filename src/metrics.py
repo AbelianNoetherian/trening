@@ -753,6 +753,37 @@ def daily_shin_series(
     return combined.groupby("date")["shin_score"].max().sort_index()
 
 
+def niggle_gate(
+    daily_log_df: pd.DataFrame, today: Optional[pd.Timestamp] = None
+) -> dict:
+    """
+    The niggle gate (training_plan_update_blocks_C_D.md Section 6): any
+    next-morning body-part score >= config.NIGGLE_GATE_SCORE logged this ISO
+    week (Mon-today) means plyos go light and Thursday's stop rule is strict
+    for the rest of the week. Covers whichever config.NIGGLE_SCORE_COLUMNS
+    exist in daily_log (shin_score always does). Returns {"active",
+    "flags": {body part: worst score this week}, "missing_columns"}.
+    """
+    today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
+    week_start = today - pd.Timedelta(days=today.weekday())
+    present = [c for c in config.NIGGLE_SCORE_COLUMNS if c in daily_log_df.columns]
+    week = daily_log_df[
+        daily_log_df["date"].notna()
+        & (daily_log_df["date"] >= week_start)
+        & (daily_log_df["date"] <= today)
+    ]
+    flags = {}
+    for col in present:
+        worst = week[col].max()
+        if pd.notna(worst) and worst >= config.NIGGLE_GATE_SCORE:
+            flags[config.NIGGLE_SCORE_COLUMNS[col]] = int(worst)
+    return {
+        "active": bool(flags),
+        "flags": flags,
+        "missing_columns": [c for c in config.NIGGLE_SCORE_COLUMNS if c not in present],
+    }
+
+
 def green_streak_weeks(shin_series: pd.Series) -> int:
     """
     Count consecutive most-recent ISO weeks (ending at the latest logged
@@ -919,7 +950,7 @@ def weekly_adherence(
         logged_types = set(group["session_type"].dropna())
         expected = expected_categories(week.start_time) if expected_categories else None
         if expected is None:
-            expected = set(config.WEEKLY_TEMPLATE_CATEGORIES)
+            expected = set(config.ADHERENCE_FALLBACK_CATEGORIES)
         expected = [c for c in config.WEEKLY_TEMPLATE_CATEGORIES if c in expected]
         missing = [
             category
@@ -949,6 +980,31 @@ def _run_distance_m(df: pd.DataFrame) -> pd.Series:
     """
     run_in = df["run_in_m"].fillna(0) if "run_in_m" in df.columns else 0
     return df["distance_m"] + run_in
+
+
+def _is_group_session(df: pd.DataFrame) -> pd.Series:
+    """Coach-run sessions: config.GROUP_SESSION_TYPES, or sessions.external == 1."""
+    group = df["session_type"].isin(config.GROUP_SESSION_TYPES)
+    if "external" in df.columns:
+        group = group | df["external"].eq(1)
+    return group
+
+
+def _high_intensity_split(range_sprint: pd.DataFrame) -> dict:
+    """
+    High-intensity sprint metres (config.SPEED_SESSION_TYPES, incl. run-in)
+    split into own-program vs group (coach-run) sessions.
+    """
+    df = range_sprint[
+        range_sprint["session_type"].isin(config.SPEED_SESSION_TYPES)
+        & range_sprint["distance_m"].notna()
+    ]
+    metres = _run_distance_m(df)
+    group = _is_group_session(df)
+    return {
+        "high_intensity_m_own": float(metres[~group].sum(skipna=True)),
+        "high_intensity_m_group": float(metres[group].sum(skipna=True)),
+    }
 
 
 def _range_totals(
@@ -997,6 +1053,7 @@ def _range_totals(
         if not exec_scores.empty
         else None,
         "total_sprint_distance_m": float(_run_distance_m(range_sprint).sum(skipna=True)),
+        **_high_intensity_split(range_sprint),
         "total_bike_distance_km": float(range_bike["distance_km"].sum(skipna=True)),
         "total_bike_duration_min": float(range_bike["duration_min"].sum(skipna=True)),
         "total_volume_kg": float(volume.sum(skipna=True)),

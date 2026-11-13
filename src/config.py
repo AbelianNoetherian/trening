@@ -54,14 +54,67 @@ SPEED_SESSION_TYPES = {
     "ACC-1",
     "ACC-H",
     "ACC-S",
+    "ACC-T",
     "MV-1",
     "MV-W",
     "MV-2",
+    "SPR-60",
+    "GRP-SS",
     "SE-1",
     "SE-2",
     "SPE-1",
     "SPE-2",
     "TEST",
+}
+
+# Coach-run group sessions (Gneist, from 12 Nov 2026). Sprint volume from these
+# is reported separately from own-program volume; a session also counts as a
+# group session when sessions.external == 1, for a group session logged under
+# another type.
+GROUP_SESSION_TYPES = {"GRP-SS"}
+
+# Every session_type code the forms offer -- used to flag typos/unknown codes
+# in data.validate_enums().
+SESSION_TYPES = {
+    "TEMPO", "BIKE-Z", "BIKE-P", "BIKE-SE",
+    "GYM-H", "GYM-C", "GYM-E", "GYM-U",
+    "ACC-1", "ACC-H", "ACC-S", "ACC-T",
+    "MV-1", "MV-W", "MV-2", "SPR-60", "GRP-SS",
+    "SE-1", "SE-2", "SPE-1", "SPE-2",
+    "TEST", "OTHER",
+}
+
+# sprint_reps.start_type: canonical values, plus aliases for older spellings
+# that data._clean() rewrites to the canonical form on load.
+START_TYPES = {"standing", "three_point", "pushup", "fly", "block", "rolling", "n/a"}
+START_TYPE_ALIASES = {
+    "3point": "three_point",
+    "three_point_start": "three_point",
+    "pushup_start": "pushup",
+    "blocks": "block",
+}
+
+# Timing methods. Times are never compared across methods (PR boards, trends
+# and KPI charts all group by timing_method); "hand" is the hand-timed flag.
+TIMING_METHODS = {"photocell", "hand", "video240", "video60", "none"}
+
+# Measured offset (s) to add to a time from each method to make it comparable
+# to photocell timing -- None until measured (training_plan_update_blocks_C_D.md
+# Section 3: film 1-2 photocell reps at 240 fps to measure it). Nothing
+# applies these automatically yet; they're the place to record the numbers.
+TIMING_OFFSETS_TO_PHOTOCELL_S = {
+    "photocell": 0.0,
+    "video240": None,
+    "video60": None,
+    "hand": None,
+}
+
+# kpi_tests.test codes ("30m_fly" is the spelling the live form uses for
+# fly_30m -- see metrics._FLY_30M_TEST_NAMES).
+KPI_TESTS = {
+    "30m_standing", "30m_block", "60m_block", "fly_30m", "30m_fly", "fly_20m",
+    "150m_test", "300m_test", "standing_long_jump", "counter_movement_jump",
+    "bodyweight",
 }
 
 SPRINT_VOLUME_RANGE_M = (
@@ -76,12 +129,22 @@ SPRINT_VOLUME_RANGE_M = (
 # weekday->slot mapping produced false "missing" flags. Adherence instead
 # checks that each category below appears at least once per week.
 WEEKLY_TEMPLATE_CATEGORIES = {
-    "speed_primary": {"ACC-1", "ACC-H", "ACC-S", "MV-1", "MV-2", "MV-W"},
+    "speed_primary": {
+        "ACC-1", "ACC-H", "ACC-S", "ACC-T", "MV-1", "MV-2", "MV-W", "SPR-60", "GRP-SS",
+    },
     "speed_secondary": {"SE-1", "SE-2", "SPE-1", "SPE-2", "TEMPO", "BIKE-P", "BIKE-SE"},
     "gym_heavy": {"GYM-H"},
     "gym_explosive": {"GYM-E"},
+    "gym_upper": {"GYM-U"},
     "easy_aerobic": {"BIKE-Z"},
 }
+
+# Categories expected in a week no block plan covers (the pre-Block A intro
+# weeks). Kept to the original five so adding gym_upper above doesn't rewrite
+# those weeks' adherence.
+ADHERENCE_FALLBACK_CATEGORIES = [
+    "speed_primary", "speed_secondary", "gym_heavy", "gym_explosive", "easy_aerobic",
+]
 
 # Approximate block calendar (Section 2). Rough date ranges used only for
 # chart shading / fallback block inference -- the `block` column logged per
@@ -90,8 +153,8 @@ BLOCK_CALENDAR = [
     ("INTRO", "2026-07-13", "2026-07-26"),
     ("A", "2026-07-27", "2026-09-13"),
     ("B", "2026-09-14", "2026-11-01"),
-    ("C", "2026-11-02", "2026-12-20"),
-    ("WINTER", "2026-12-21", "2027-03-15"),
+    ("C", "2026-11-23", "2027-01-10"),
+    ("D", "2027-01-11", "2027-02-28"),
     ("A2", "2027-03-16", "2027-04-30"),
     ("B2", "2027-05-01", "2027-05-31"),
     ("C2", "2027-06-01", "2027-06-30"),
@@ -130,6 +193,30 @@ BLOCK_WEEK_REPEATS = {
         ],
 }
 
+# Per-date slot overrides -- for when a session moves to another day (weather,
+# facility hours). {"YYYY-MM-DD": {"slot": "S3", "reason": "..."}} makes slot S3
+# the scheduled session on that date in the This week tab; "slot": None marks
+# the date as a rest day. Swapping two days takes one entry per day. Only the
+# default selection/"scheduled for today" changes -- every session of the week
+# is always selectable, and logging is unaffected.
+SLOT_OVERRIDES = {}
+
+# --- Open questions from training_plan_update_blocks_C_D.md Section 10 --------
+# Fill these in as the answers come in; block_c_data/block_d_data read them.
+
+# Can members use Gneist's indoor straight over Christmas/New Year (Block C wk
+# 5-6)? True -> Fallback A (track) is listed first; False -> Fallback B (no
+# track) first; None (unknown) -> track first, with a reminder to check.
+GNEIST_TRACK_ACCESS_OVER_CHRISTMAS = None
+
+# Local indoor 60 m meet for Block D week 5, e.g. "Bergen indoor, 13 Feb". None
+# -> run the KPI battery that week instead.
+BLOCK_D_INDOOR_RACE = None
+
+# Back squat in Block D: False (default) = not trained, returns in Block E;
+# True = work up to one double @ RPE 7 before the front squats in weeks 2/4/6.
+BLOCK_D_BACK_SQUAT_TOP_DOUBLE = False
+
 # Readiness check (Section 7): convert a HIGH day to LOW if today's SLJ is
 # this fraction below the rolling 2-week best.
 READINESS_DROP_THRESHOLD = 0.06  # 6%, midpoint of the program's 5-7% guideline
@@ -138,6 +225,21 @@ READINESS_ROLLING_DAYS = 14
 # Shin traffic light (Section 6): consecutive fully-green weeks needed before
 # spike usage can increase to 2x/week.
 GREEN_STREAK_FOR_SPIKES = 4
+
+# Niggle gate (training_plan_update_blocks_C_D.md Section 6): next-morning
+# 0-3 scores per body part, daily_log column -> display name. shin_score is the
+# original shin column, kept as-is for history. A score >= NIGGLE_GATE_SCORE
+# means that week's plyos go light and Thursday's stop rule is strict.
+NIGGLE_SCORE_COLUMNS = {
+    "shin_score": "shin",
+    "calf_l": "left calf",
+    "calf_r": "right calf",
+    "achilles_l": "left Achilles",
+    "achilles_r": "right Achilles",
+    "ham_l": "left hamstring",
+    "ham_r": "right hamstring",
+}
+NIGGLE_GATE_SCORE = 1
 
 # Within-session sprint fatigue cutoff (Section 1, principle 1): stop the
 # session if speed drops more than this fraction from the best rep.
@@ -177,7 +279,9 @@ BODYWEIGHT_LOADED_EXERCISES = {"weighted_pullup", "weighted_stepup"}
 # (e1RM + bodyweight) / bodyweight for BODYWEIGHT_LOADED_EXERCISES) -- the
 # ones where relative strength is the meaningful number, as opposed to
 # accessory/unilateral work.
-MAIN_LIFTS = {"back_squat", "bench_press", "trap_bar_deadlift", "weighted_pullup"}
+MAIN_LIFTS = {
+    "back_squat", "front_squat", "bench_press", "trap_bar_deadlift", "weighted_pullup",
+}
 
 # Long-term e1RM targets (kg), all on the same target date -- edit values or
 # the date here as goals evolve. weighted_pullup's target is in the same
@@ -291,7 +395,7 @@ RECOVERY_FLAG_COMBINED_THRESHOLD = 2
 # standing-30m and fly-30m best both exist for more than one method --
 # never mix methods for the two calibration inputs (hand timing runs
 # ~0.2-0.3s fast, per sprint_pr_board's docstring).
-TIMING_METHOD_PRIORITY = ["video240", "video60", "freelap", "garmin", "hand", "none"]
+TIMING_METHOD_PRIORITY = ["photocell", "video240", "video60", "hand", "none"]
 
 # Distances to show an estimate for. 30/60 are the calibration inputs
 # themselves (shown as "measured", not modeled); values under 60 are

@@ -1,10 +1,22 @@
 """
 Generic engine for hand-transcribed, week-by-week block plans. Holds no
 block-specific data itself -- each block (block_a_data.py, block_b_data.py,
-...) supplies its own WEEKS/SLOT_NAMES/N_WEEKS/DELOAD_WEEK as a BlockPlan,
-built from its own docs/block_<x>_plan.md. This module only knows how to
-resolve %1RM-anchored prescriptions against live e1RM data and figure out
-which block/week "today" falls in.
+...) supplies its own WEEKS, Layout and deload/test weeks as a BlockPlan,
+built from its own plan doc. This module only knows how to resolve
+%1RM-anchored prescriptions against live e1RM data and figure out which
+block/week/slot "today" falls in.
+
+A Layout maps weekdays to slot keys and names the slots. Slot keys (S1-S5)
+are only positions in a block's week: the same key means a different
+session in different layouts (Block A's S1 is Monday speed, the Gneist
+layout's S1 is the Thursday group session), so analytics group by
+session_type, never by slot. A block can switch layout from a given week
+(layout_from_week) -- week-based rather than date-based, so a repeat week
+moves the switch along with everything else.
+
+A session dict may also carry "external": True (a coach-run session: its
+items are the personal guardrails, not a prescription) and "fallback": a
+list of (label, items) variants to use when the main session can't happen.
 
 Plans are deliberately hand-maintained data, not a markdown parser: the plan
 docs are explicit that gym loads and sprint volumes are "reference starting
@@ -27,14 +39,14 @@ track accelerations for what would otherwise be light-sled/free work,
 rather than assuming a full-length sled runway.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 import pandas as pd
 
 # Monday=0 ... Sunday=6 (Python's date.weekday()), per sprint_program.md
-# Section 3's weekly template -- shared across blocks (confirmed unchanged
-# for Block B's plan too). Wed/Sun are rest days (walks fine).
+# Section 3's weekly template -- the default layout (Blocks A and B up to
+# B week 5). Wed/Sun are rest days (walks fine).
 WEEKDAY_SLOT = {
     0: "S1",
     1: "S2",
@@ -47,21 +59,57 @@ WEEKDAY_SLOT = {
 
 
 @dataclass(frozen=True)
+class Layout:
+    """
+    Which slot each weekday holds ({weekday: slot or None}), each slot's
+    display name, and optional notes for slotless days ({weekday: text}).
+    """
+
+    slot_names: dict
+    weekday_slots: dict = field(default_factory=lambda: dict(WEEKDAY_SLOT))
+    rest_days: dict = field(default_factory=dict)
+
+
+def _as_weeks(value) -> frozenset:
+    return frozenset([value]) if isinstance(value, int) else frozenset(value)
+
+
+@dataclass(frozen=True)
 class BlockPlan:
     """
     One block's data: `weeks` is {week_number: {slot: session_dict}}, where
     a session_dict is {"session_types": [...], "items": [(label, detail), ...]}
-    (detail may be a PctLift, a plain string, or a list mixing both -- see
-    _resolve_detail). `slot_names` is {slot: display_name}, block-specific
-    since the same slot means something different per block (e.g. Block A's
-    S1 is "Speed + gym contrast", Block B's is "MaxV + gym contrast").
+    plus optional "external"/"fallback" keys (see the module docstring);
+    detail may be a PctLift, a plain string, or a list mixing both -- see
+    _resolve_detail. `layout` applies from week 1; `layout_from_week`
+    ({week: Layout}) switches layout from that week on. `deload_weeks` and
+    `test_weeks` accept a single int or any collection of week numbers.
     """
 
     key: str
     n_weeks: int
-    deload_week: int
     weeks: dict
-    slot_names: dict
+    layout: Layout
+    deload_weeks: int | set | frozenset = frozenset()
+    test_weeks: int | set | frozenset = frozenset()
+    layout_from_week: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        for name in ("deload_weeks", "test_weeks"):
+            object.__setattr__(self, name, _as_weeks(getattr(self, name)))
+
+    def is_deload(self, week: int) -> bool:
+        return week in _as_weeks(self.deload_weeks)
+
+    def is_test(self, week: int) -> bool:
+        return week in _as_weeks(self.test_weeks)
+
+    def layout_for(self, week: int) -> Layout:
+        layout = self.layout
+        for start in sorted(self.layout_from_week):
+            if week >= start:
+                layout = self.layout_from_week[start]
+        return layout
 
 
 # --- %1RM resolution --------------------------------------------------------
@@ -79,11 +127,37 @@ FALLBACK_1RM_KG = {
     "strict_press": 70.0,
 }
 
+# Lifts with no history of their own, seeded from a related lift's 1RM until
+# the first logged set takes over: {exercise: (base_exercise, factor)}.
+SEEDED_1RM = {
+    "front_squat": ("back_squat", 0.80),
+}
+
 _ROUND_KG = 2.5
 
 
 def _round_to(value: float, increment: float = _ROUND_KG) -> float:
     return round(value / increment) * increment
+
+
+def _lookup_1rm(exercise: str, e1rm_by_exercise: dict) -> tuple:
+    """(1RM kg, source text) from logged e1RM, a seed, or the doc reference."""
+    e1rm = e1rm_by_exercise.get(exercise)
+    if e1rm is not None:
+        return e1rm, f"e1RM ({e1rm:.1f} kg)"
+    if exercise in SEEDED_1RM:
+        base, factor = SEEDED_1RM[exercise]
+        base_kg, _ = _lookup_1rm(base, e1rm_by_exercise)
+        if base_kg is not None:
+            seeded = factor * base_kg
+            return seeded, (
+                f"seeded 1RM ({seeded:.1f} kg = {factor:.0%} of {base}'s {base_kg:.1f} kg), "
+                f"no {exercise} logged yet -- calibrate it in the first session"
+            )
+    fallback = FALLBACK_1RM_KG.get(exercise)
+    if fallback is not None:
+        return fallback, f"doc-reference 1RM ({fallback:.1f} kg), no e1RM logged yet"
+    return None, None
 
 
 class PctLift:
@@ -107,16 +181,7 @@ class PctLift:
         self.note = note
 
     def resolve(self, e1rm_by_exercise: dict) -> str:
-        e1rm = (e1rm_by_exercise or {}).get(self.exercise)
-        if e1rm is not None:
-            source = f"e1RM ({e1rm:.1f} kg)"
-        else:
-            e1rm = FALLBACK_1RM_KG.get(self.exercise)
-            source = (
-                f"doc-reference 1RM ({e1rm:.1f} kg), no e1RM logged yet"
-                if e1rm is not None
-                else None
-            )
+        e1rm, source = _lookup_1rm(self.exercise, e1rm_by_exercise or {})
 
         if e1rm is None:
             text = (
@@ -264,32 +329,63 @@ def planned_session_types(block: BlockPlan, week: int) -> set:
     }
 
 
+def _resolve_session(slot: str, session: dict, layout: Layout, e1rm: dict) -> dict:
+    return {
+        "slot_name": layout.slot_names[slot],
+        "weekday": next((d for d, s in layout.weekday_slots.items() if s == slot), None),
+        "session_types": session["session_types"],
+        "items": _resolve_items(session["items"], e1rm),
+        "external": bool(session.get("external", False)),
+        "fallback": [
+            (label, _resolve_items(items, e1rm))
+            for label, items in session.get("fallback", [])
+        ],
+    }
+
+
 def _plan_for_week(
     block: BlockPlan,
     week: int,
     today: pd.Timestamp,
     e1rm_by_exercise: Optional[dict],
     repeats: Optional[list] = None,
+    slot_overrides: Optional[dict] = None,
 ) -> dict:
+    layout = block.layout_for(week)
+    weekday = today.weekday()
+    sessions = {
+        slot: session
+        for slot, session in block.weeks[week].items()
+        if slot in layout.slot_names
+    }
+    # Chronological (Mon-Sun) order for the session picker.
+    ordered = [s for _, s in sorted(layout.weekday_slots.items()) if s in sessions]
+    ordered += [s for s in sessions if s not in ordered]
+
     result: dict = {
         "in_block": True,
         "block_key": block.key,
         "date": today,
         "week": week,
         "n_weeks": block.n_weeks,
-        "is_deload": week == block.deload_week,
-        "slot": WEEKDAY_SLOT[today.weekday()],
+        "theme": block.weeks[week].get("theme"),
+        "is_deload": block.is_deload(week),
+        "is_test": block.is_test(week),
+        "slot": layout.weekday_slots.get(weekday),
+        "slot_override_reason": None,
+        "rest_day_note": None,
         "repeat_note": active_repeat_note(repeats, today),
         "week_plan": {
-            slot: {
-                "slot_name": block.slot_names[slot],
-                "session_types": session["session_types"],
-                "items": _resolve_items(session["items"], e1rm_by_exercise or {}),
-            }
-            for slot, session in block.weeks[week].items()
-            if slot in block.slot_names
+            slot: _resolve_session(slot, sessions[slot], layout, e1rm_by_exercise or {})
+            for slot in ordered
         },
     }
+    override = (slot_overrides or {}).get(str(today.date()))
+    if override is not None:
+        result["slot"] = override.get("slot")
+        result["slot_override_reason"] = override.get("reason") or "config.SLOT_OVERRIDES"
+    if result["slot"] is None:
+        result["rest_day_note"] = layout.rest_days.get(weekday)
     return result
 
 
@@ -298,6 +394,7 @@ def resolve_todays_plan(
     registry: dict,
     today: Optional[pd.Timestamp] = None,
     e1rm_by_exercise: Optional[dict] = None,
+    slot_overrides: Optional[dict] = None,
 ) -> dict:
     """
     Assemble the plan entry for `today` (defaults to now). `registry` is
@@ -305,14 +402,17 @@ def resolve_todays_plan(
     -- later blocks' start dates are chained off earlier ones, see
     _block_anchors(). `repeats` is config.BLOCK_WEEK_REPEATS.get(block_key)
     (None/[] if that block has none). Which block/week `today` lands in is
-    decided by locate_plan_week().
+    decided by locate_plan_week(); `slot_overrides` (config.SLOT_OVERRIDES)
+    can move which slot is scheduled on a given date.
 
     Returns a dict always containing "in_block" and "date"; when "in_block"
-    is True it also has "block_key", "week", "n_weeks", "is_deload", "slot"
-    (today's scheduled slot by weekday, None on a rest day), "repeat_note" (a
-    reason string if `today` falls within an active week-repeat, else None)
-    and "week_plan": every session of the plan-week as {slot: {"slot_name",
-    "session_types", "items"}}, so sessions can be previewed or done in a
+    is True it also has "block_key", "week", "n_weeks", "theme", "is_deload",
+    "is_test", "slot" (today's scheduled slot, None on a rest day),
+    "slot_override_reason", "rest_day_note" (the layout's note for a slotless
+    day), "repeat_note" (a reason string if `today` falls within an active
+    week-repeat, else None) and "week_plan": every session of the plan-week,
+    Mon-Sun order, as {slot: {"slot_name", "session_types", "items",
+    "external", "fallback"}}, so sessions can be previewed or done in a
     different order than the weekday template. %1RM-anchored items are
     resolved to concrete kg using `e1rm_by_exercise` (a {exercise:
     latest_e1rm_kg} lookup, e.g. built from ctx["strength_sections"]) --
@@ -326,4 +426,4 @@ def resolve_todays_plan(
     block, week, repeats = locate_plan_week(sessions_df, registry, today)
     if block is None:
         return {"in_block": False, "date": today}
-    return _plan_for_week(block, week, today, e1rm_by_exercise, repeats)
+    return _plan_for_week(block, week, today, e1rm_by_exercise, repeats, slot_overrides)

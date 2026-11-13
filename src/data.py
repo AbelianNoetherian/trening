@@ -34,6 +34,7 @@ _NUMERIC_COLUMNS = {
         "execution_score",
         "substituted",
         "calf_routine",
+        "external",
     ],
     "sprint_reps": [
         "rep_no",
@@ -55,8 +56,14 @@ _NUMERIC_COLUMNS = {
         "sleep_score",
         "hrv",
         "bodyweight_kg",
+        *[col for col in config.NIGGLE_SCORE_COLUMNS if col != "shin_score"],
     ],
     "weekly_review": ["score"],
+}
+
+# Older spellings rewritten to the canonical code on load, per table/column.
+_ALIASES = {
+    "sprint_reps": {"start_type": config.START_TYPE_ALIASES},
 }
 
 # Columns that default to a specific value when blank/missing, per table --
@@ -79,15 +86,29 @@ def _clean(name: str, df: pd.DataFrame) -> pd.DataFrame:
         if col in df.columns:
             df[col] = pd.to_datetime(df[col], errors="coerce")
 
+    # Raw text that failed numeric coercion (e.g. "03.02" typed as a date),
+    # kept in attrs so validate_enums() can report it rather than it silently
+    # becoming NaN.
+    non_numeric = {}
     for col in _NUMERIC_COLUMNS.get(name, []):
         if col in df.columns:
-            df[col] = pd.to_numeric(df[col], errors="coerce")
+            coerced = pd.to_numeric(df[col], errors="coerce")
+            failed = df[col][coerced.isna() & df[col].notna() & (df[col].astype(str) != "")]
+            if not failed.empty:
+                non_numeric[col] = sorted(failed.astype(str).unique())
+            df[col] = coerced
+
+    for col, aliases in _ALIASES.get(name, {}).items():
+        if col in df.columns:
+            df[col] = df[col].replace(aliases)
 
     for col, default in _DEFAULT_VALUES.get(name, {}).items():
         if col in df.columns:
             df[col] = df[col].replace("", pd.NA).fillna(default)
 
-    return df.reset_index(drop=True)
+    df = df.reset_index(drop=True)
+    df.attrs["non_numeric"] = non_numeric
+    return df
 
 
 def load_table(name: str, offline: bool = False) -> pd.DataFrame:
@@ -148,6 +169,8 @@ def merge_with_sessions(df: pd.DataFrame, sessions_df: pd.DataFrame) -> pd.DataF
         "surface",
         "footwear",
     ]
+    if "external" in sessions_df.columns:
+        session_cols.append("external")
     return df.merge(sessions_df[session_cols], on="session_id", how="left")
 
 
@@ -166,3 +189,55 @@ def validate_exercise_names(tables: dict[str, pd.DataFrame]) -> dict[str, list]:
         missing = sorted(used - known)
         unknown[table_name] = missing
     return unknown
+
+
+# (table, column, allowed codes) checked by validate_enums().
+_ENUM_CHECKS = [
+    ("sessions", "session_type", config.SESSION_TYPES),
+    ("sprint_reps", "start_type", config.START_TYPES),
+    ("sprint_reps", "timing_method", config.TIMING_METHODS),
+    ("kpi_tests", "timing_method", config.TIMING_METHODS),
+    ("kpi_tests", "test", config.KPI_TESTS),
+]
+
+# Natural key per table -- a repeat means the same set/rep was logged twice.
+_UNIQUE_KEYS = {
+    "sprint_reps": ["session_id", "exercise", "rep_no"],
+    "strength_sets": ["session_id", "exercise", "set_no"],
+}
+
+
+def validate_enums(tables: dict[str, pd.DataFrame]) -> list[str]:
+    """
+    Data-quality checks beyond exercise names: unknown codes in the enum
+    columns (_ENUM_CHECKS), text that failed numeric coercion (distances,
+    times, loads...), and duplicate set/rep rows (_UNIQUE_KEYS). Returns
+    human-readable issue strings. Rows are reported, not dropped -- a typo
+    is fixed in the Sheet, and silently discarding a logged rep would be
+    worse than showing it.
+    """
+    issues = []
+    for table_name, col, allowed in _ENUM_CHECKS:
+        df = tables.get(table_name)
+        if df is None or col not in df.columns:
+            continue
+        unknown = sorted(set(df[col].dropna()) - set(allowed))
+        if unknown:
+            issues.append(f"Unknown {table_name}.{col} values: {unknown}")
+
+    for table_name, df in tables.items():
+        for col, values in df.attrs.get("non_numeric", {}).items():
+            issues.append(f"Non-numeric {table_name}.{col} values (read as blank): {values}")
+
+    for table_name, key in _UNIQUE_KEYS.items():
+        df = tables.get(table_name)
+        if df is None or not set(key) <= set(df.columns):
+            continue
+        dupes = df[df.duplicated(subset=key, keep=False) & df[key].notna().all(axis=1)]
+        if not dupes.empty:
+            keys = dupes[key].drop_duplicates().astype(str).agg(" / ".join, axis=1)
+            issues.append(
+                f"{len(dupes)} {table_name} rows share {' + '.join(key)} with another "
+                f"row: {list(keys)}"
+            )
+    return issues

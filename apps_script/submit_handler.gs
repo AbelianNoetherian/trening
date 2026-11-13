@@ -21,7 +21,10 @@ function onSessionFormSubmit(e) {
     const sessionId = `${date}_${sessionType}`;
     const substituted = isChecked(map['Substituted from planned session?']);
     const calfRoutine = isChecked(map['Calf/tib routine done?']);
+    const external =
+      isChecked(map['Group session (coach-run)?']) || GROUP_SESSION_TYPES.includes(sessionType);
 
+    // 'external' is the last column of the sessions tab (after notes).
     const row = [
       sessionId, date, sessionType,
       map['Block'] || '', map['Surface'] || '', map['Footwear'] || '',
@@ -31,7 +34,8 @@ function onSessionFormSubmit(e) {
       map['execution_score'] || '',
       substituted ? 1 : 0,
       calfRoutine ? 1 : 0,
-      map['Notes'] || ''
+      map['Notes'] || '',
+      external ? 1 : 0
     ];
 
     appendToCanonicalTab(ss, 'sessions', row);
@@ -130,6 +134,8 @@ function onDailyLogFormSubmit(e) {
     const map = responseMap(e.response);
     const date = normalizedDate(map['Date'], ss);
 
+    // Column order: date ... bodyweight_kg, health_status, notes, then the
+    // niggle scores (calf_l ... ham_r) as the last six columns.
     const row = [
       date,
       map['Shin score'] || '',
@@ -140,7 +146,8 @@ function onDailyLogFormSubmit(e) {
       map['hrv'] || '',
       map['Bodyweight (kg)'] || '',
       map['Health status'] || 'none',
-      map['Notes'] || ''
+      map['Notes'] || '',
+      ...NIGGLE_SCORE_COLUMNS.map(col => map[col] || '')
     ];
 
     appendToCanonicalTab(ss, 'daily_log', row);
@@ -273,7 +280,8 @@ function ensureSessionStub(ss, date, sessionType) {
     '', '', '', '', '',
     0,
     0,
-    'AUTO-STUB - fill in duration/RPE/block'
+    'AUTO-STUB - fill in duration/RPE/block',
+    GROUP_SESSION_TYPES.includes(sessionType) ? 1 : 0
   ]);
   console.log(`Auto-stub session created: ${sessionId}`);
 }

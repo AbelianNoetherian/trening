@@ -21,14 +21,45 @@ Exercise codes introduced by this plan: copenhagen_plank, suitcase_carry,
 cable_chop, dead_bug (strength), alt_leg_bounds and triple_jump (jump); the
 week 4 test adds fly_20m, standing_long_jump and counter_movement_jump as
 kpi_tests codes.
+
+Change 13 Nov 2026 (docs/training_plan_update_blocks_C_D.md Section 2): from
+week 6 the block uses the Gneist weekly layout (plan_common.GNEIST_LAYOUT)
+-- Thursday group sprint session, Sunday strength + power, Monday upper +
+posterior chain, optional Saturday starts. Loads and progressions are
+unchanged; only where they happen moved:
+- S1 MV sprint and S4 MV-2 become Thursday's Fallback A (the group program
+  is the default). The S1 box-squat contrast and PAP primer are dropped.
+- S3 main lift/RDL/accessory and S5 jumps/throws go to Sunday (jumps
+  first); S1 trunk A goes to Sunday; the RDL note now cites Thursday.
+- S1 Nordics (main dose), S3 upper/calf-tib/trunk B go to Monday; S5 light
+  Nordics go to Saturday; the S5 bike becomes Friday's optional flush ride.
+- Week 7 Sunday: jumps -> back squat 3x2 @89% -> RDL 2x5, no trap bar jump
+  squat, throws or optional accessory (don't stack two peaks).
+Weeks 1-5 are untouched.
 """
 
 from typing import Optional
 
-from block_plan import BlockPlan, PctLift
+from block_plan import BlockPlan, Layout, PctLift
+from plan_common import CALF_TIB as _CALF_TIB
+from plan_common import CALF_TIB_DELOAD as _CALF_TIB_DELOAD
+from plan_common import (
+    GNEIST_LAYOUT,
+    MONDAY_NOTE,
+    NIGGLE_GATE,
+    REP_CAP_EARLY,
+    SUNDAY_LOGGING,
+    group_session,
+    optional_starts,
+)
+from plan_common import TRUNK_A_PHASES as _TRUNK_A_PHASES
+from plan_common import TRUNK_B_PHASES as _TRUNK_B_PHASES
+from plan_common import TRUNK_SUFFIX as _TRUNK_SUFFIX
+from plan_common import nordic as _nordic
 
 N_WEEKS = 7
 DELOAD_WEEK = 4
+GNEIST_FROM_WEEK = 6
 
 SLOT_NAMES = {
     "S1": "S1 -- MaxV + gym contrast (Mon)",
@@ -39,13 +70,8 @@ SLOT_NAMES = {
 }
 
 # --- Static building blocks -----------------------------------------------
+# Trunk, calf/tib and Nordic text live in plan_common (reused by Blocks C/D).
 
-_CALF_TIB = (
-    "Straight-leg calf raise 3x6-8, soleus iso holds 3x30-45s, tibialis raises 3x15-20. "
-    "Log each as sets (calf_raise, soleus_iso_hold, tibialis_raise), not just the "
-    "calf_routine checkbox."
-)
-_CALF_TIB_DELOAD = _CALF_TIB + " Deload week: ~60% volume (2 sets instead of 3)."
 _S2_NORMAL = (
     "40-50 min Z1-Z2, conversational pace. Protect this one -- it's the aerobic base "
     "going into Block C. Rate RPE for the ride itself, not the day."
@@ -79,42 +105,6 @@ _SHIN_GATE = (
 
 _POGOS = {2: "2x10", 3: "2x15", 4: "1x10", 5: "3x15", 6: "3x15", 7: "3x15"}
 
-# Trunk block A (Mon + Sat) and B (Thu), per doc Section 5.
-_TRUNK_A_PHASES = {
-    "early": (
-        "Pallof press split stance, 2 s hold, 2x8/side; Copenhagen side plank, short "
-        "lever (knee), 2x15 s/side; suitcase carry 2x20 m/side @ ~24-28 kg."
-    ),
-    "wk3": (
-        "Pallof press split stance, 2 s hold, 3x8/side; Copenhagen side plank, short "
-        "lever, 3x20 s/side; suitcase carry 3x20 m/side @ ~32 kg."
-    ),
-    "deload": (
-        "Pallof press 2x6/side; Copenhagen side plank 2x15 s/side; suitcase carry "
-        "2x20 m/side, light."
-    ),
-    "late": (
-        "Pallof press 3x8/side, step-out or heavier; Copenhagen side plank, long lever "
-        "(ankle), 3x20-30 s/side; suitcase carry 3x20-30 m/side @ ~36-40 kg."
-    ),
-}
-_TRUNK_B_PHASES = {
-    "early": (
-        "Side plank row 2x8/side; cable chop high-to-low 2x8/side (no twisting at the "
-        "hips); dead bug, slow, 2x6/side."
-    ),
-    "wk3": "Side plank row 3x8/side; cable chop 3x8/side; dead bug 2x8/side.",
-    "deload": "Side plank row 2x6/side; cable chop skipped; dead bug 2x6/side.",
-    "late": (
-        "Side plank row 3x10/side; cable chop 3x8/side, add load; dead bug 2x8/side "
-        "with band or light weight."
-    ),
-}
-_TRUNK_SUFFIX = (
-    " After sprinting/lifting, never before. Progress only when every rep is clean "
-    "(no pelvis rotation, no breath-holding strain). Log every set."
-)
-
 
 def _phase(week: int) -> str:
     if week <= 2:
@@ -146,14 +136,6 @@ def _warmup(week: int) -> str:
             "contacts) -- skip if the next-morning shin score was >=1."
         )
     return text
-
-
-def _nordic(dose: str) -> str:
-    return (
-        f"Nordic eccentric {dose}: lower as slowly as you can control (3-5 s), catch "
-        "with your hands, push back up. Only as much band/hand assist as needed to keep "
-        "the lowering controlled; reduce assist before adding reps. Log as nordic_curl."
-    )
 
 
 def _s1(
@@ -278,6 +260,45 @@ _MV2_GATE = (
         "run today as ACC-1 (6x30 m) and try MV-2 in wk 6."
     ),
 )
+
+
+# --- Weeks 6-7: Gneist layout (training_plan_update_blocks_C_D.md Section 2) --
+
+
+def _gneist_thursday(week: int, mv: str, mv2: str) -> dict:
+    return group_session(
+        pogos=_POGOS[week],
+        rep_cap=REP_CAP_EARLY,
+        fallback_a=[
+            ("MaxV sprint", mv),
+            ("Or MaxV bridge (MV-2)", mv2),
+            ("MV rules", _MV_RULES),
+        ],
+    )
+
+
+def _gneist_sunday(week: int, power: list, main_lift: tuple, rdl: str, accessory=None) -> dict:
+    items = [("Logging", SUNDAY_LOGGING), *power, main_lift, ("Posterior chain -- RDL", rdl)]
+    if accessory:
+        items.append(("Optional 2nd accessory (time permitting)", accessory))
+    items += [("Trunk block A", _trunk_a(week)), ("Niggle gate", NIGGLE_GATE)]
+    return {"session_types": ["GYM-E", "GYM-H"], "items": items}
+
+
+def _gneist_monday(week: int, nordic_dose: str, upper) -> dict:
+    return {
+        "session_types": ["GYM-U"],
+        "items": [
+            ("Nordics (main dose)", _nordic(nordic_dose)),
+            ("Upper maintenance", upper),
+            ("Calf/tib (constant, non-negotiable)", _CALF_TIB),
+            ("Trunk block B", _trunk_b(week)),
+            ("Note", MONDAY_NOTE),
+        ],
+    }
+
+
+_RDL_THURSDAY = "Keep RDLs at RPE 6-7, never grinding -- Thursday is the sprint day."
 
 WEEKS = {
     1: {
@@ -487,88 +508,82 @@ WEEKS = {
         ),
     },
     6: {
-        "theme": "Build",
-        "S1": _s1(
+        "theme": "Build -- Gneist weekly layout from this week",
+        "S1": _gneist_thursday(
             6,
-            ["MV-1"],
             "MV-1: 6x flying 15-20 m, best quality yet, spikes.",
-            _box_squat(147.5),
-            "3x3 broad jump",
-            "3x5",
-            primer=_PRIMER_OFF,
+            "MV-2: 3-4x60 m, spikes.",
         ),
         "S2": {"session_types": ["BIKE-Z"], "items": [("Easy bike", _S2_NORMAL)]},
-        "S3": _s3(
-            "trap_bar_deadlift",
-            0.85,
-            "3x3",
-            8,
-            "RDL 3x6, +2.5-5 kg from wk 5",
-            "Hip thrust 2x8",
-            _UPPER_EVEN,
-            _CALF_TIB,
+        "S3": _gneist_sunday(
             6,
+            power=[
+                ("Jump progression", "Bounds, distance emphasis, 4x4."),
+                (
+                    "Trap bar jump squat",
+                    (
+                        "4x3 @ ~25% trap bar DL 1RM, max bar speed. Log in strength_sets "
+                        "with load_kg."
+                    ),
+                ),
+                (
+                    "Throws",
+                    (
+                        "Rotational MB throw, 4 kg, 3x5. This is the trunk's power work "
+                        "-- keep it crisp, never tired."
+                    ),
+                ),
+            ],
+            main_lift=(
+                "Main lift -- trap bar deadlift",
+                PctLift("trap_bar_deadlift", 0.85, "3x3", 8),
+            ),
+            rdl=f"RDL 3x6, +2.5-5 kg from wk 5. {_RDL_THURSDAY}",
+            accessory="Hip thrust 2x8",
         ),
-        "S4": _s4(
-            ["MV-2"],
-            "MaxV bridge",
-            "MV-2: 3-4x60 m, spikes. (First MV-2 session if wk 5's gate wasn't passed.)",
-            6,
-            extra=[("MV rules", _MV_RULES)],
-        ),
-        "S5": _s5(
-            "Bounds, distance emphasis",
-            "4x4",
-            "4x3 @ ~25% trap bar DL 1RM, max bar speed.",
-            "Rotational MB throw, 4 kg, 3x5.",
-            _S5_BIKE_NORMAL,
-            6,
-        ),
+        "S4": optional_starts(pogos=_POGOS[6], nordic_light=True),
+        "S5": _gneist_monday(6, "3x5", _UPPER_EVEN),
     },
     7: {
-        "theme": "Peak (block close)",
-        "S1": _s1(
+        "theme": "Peak (block close) -- last loaded week before Block C's deload",
+        "S1": _gneist_thursday(
             7,
-            ["MV-1", "MV-W"],
             "MV-1 or MV-W (whichever felt sharper in wk 6), spikes.",
-            _box_squat(150),
-            "3x3 bounds, best quality",
-            "2x4",
+            "MV-2: 4x60 m, block-closing quality, spikes.",
         ),
         "S2": {"session_types": ["BIKE-Z"], "items": [("Easy bike", _S2_NORMAL)]},
-        "S3": _s3(
-            "back_squat",
-            0.89,
-            "3x2",
-            8,
-            "RDL 3x5, +2.5 kg, RPE <=7",
-            None,
-            _UPPER_ODD,
-            _CALF_TIB,
+        "S3": _gneist_sunday(
             7,
+            power=[
+                (
+                    "Jump progression",
+                    (
+                        "Best combo of the block (hurdle hops + bounds), 3x3 each, best "
+                        "quality. Skip hurdle hops if the next-morning shin score was >=1."
+                    ),
+                ),
+                (
+                    "Trap bar jump squat / throws",
+                    "Skip this week -- don't stack two peaks on Sunday.",
+                ),
+            ],
+            main_lift=(
+                "Main lift -- back squat",
+                PctLift("back_squat", 0.89, "3x2", 8),
+            ),
+            rdl=f"RDL 2x5. {_RDL_THURSDAY}",
         ),
-        "S4": _s4(
-            ["MV-2"],
-            "MaxV bridge",
-            "MV-2: 4x60 m, block-closing quality, spikes.",
-            7,
-            extra=[("MV rules", _MV_RULES)],
-        ),
-        "S5": _s5(
-            "Best combo of the block (hurdle hops + bounds)",
-            "3x3 each",
-            "3x3 @ ~25% trap bar DL 1RM, max bar speed.",
-            "Overhead MB throw, 5 kg, 3x5.",
-            _S5_BIKE_NORMAL,
-            7,
-        ),
+        "S4": optional_starts(pogos=_POGOS[7], nordic_light=True),
+        "S5": _gneist_monday(7, "2x4", _UPPER_ODD),
     },
 }
 
 BLOCK_B = BlockPlan(
     key="B",
     n_weeks=N_WEEKS,
-    deload_week=DELOAD_WEEK,
     weeks=WEEKS,
-    slot_names=SLOT_NAMES,
+    layout=Layout(SLOT_NAMES),
+    deload_weeks=DELOAD_WEEK,
+    test_weeks=DELOAD_WEEK,
+    layout_from_week={GNEIST_FROM_WEEK: GNEIST_LAYOUT},
 )

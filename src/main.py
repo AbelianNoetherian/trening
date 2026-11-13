@@ -13,6 +13,8 @@ import pandas as pd
 
 import block_a_data
 import block_b_data
+import block_c_data
+import block_d_data
 import block_plan
 import config
 import data
@@ -49,7 +51,9 @@ def build_context(tables: dict) -> dict:
     bike_full = data.merge_with_sessions(tables["bike_sessions"], sessions_df)
 
     unknown_exercises = data.validate_exercise_names(tables)
+    data_issues = data.validate_enums(tables)
     stub_sessions_df = metrics.flag_stub_sessions(sessions_df)
+    niggle_gate = metrics.niggle_gate(tables["daily_log"])
 
     # Health status (sickness/injury) -- drives the recovery baseline
     # exclusion below and the red bands on shin/load/recovery charts
@@ -106,8 +110,13 @@ def build_context(tables: dict) -> dict:
         return next((start for name, start, _ in config.BLOCK_CALENDAR if name == key), None)
 
     block_registry = {
-        key: (block, _fallback_start(key), config.BLOCK_WEEK_REPEATS.get(key))
-        for key, block in (("A", block_a_data.BLOCK_A), ("B", block_b_data.BLOCK_B))
+        block.key: (block, _fallback_start(block.key), config.BLOCK_WEEK_REPEATS.get(block.key))
+        for block in (
+            block_a_data.BLOCK_A,
+            block_b_data.BLOCK_B,
+            block_c_data.BLOCK_C,
+            block_d_data.BLOCK_D,
+        )
     }
 
     def expected_categories(week_monday: pd.Timestamp):
@@ -248,8 +257,10 @@ def build_context(tables: dict) -> dict:
         block_registry,
         today,
         e1rm_by_exercise=e1rm_by_exercise,
+        slot_overrides=config.SLOT_OVERRIDES,
     )
     today_plan["shin_traffic_light"] = shin_traffic_light
+    today_plan["niggle_gate"] = niggle_gate
     today_plan["readiness_flagged_today"] = readiness_flagged_today
     week_start = today - pd.Timedelta(days=today.weekday())
     today_plan["logged_this_week"] = sessions_df.loc[
@@ -273,6 +284,8 @@ def build_context(tables: dict) -> dict:
         "block_recap": block_recap,
         "year_recap": year_recap,
         "unknown_exercises": unknown_exercises,
+        "data_issues": data_issues,
+        "niggle_gate": niggle_gate,
         "stub_sessions_df": stub_sessions_df,
         "shin_alert": shin_alert,
         "shin_traffic_light": shin_traffic_light,
@@ -330,6 +343,8 @@ def main() -> None:
     for table_name, names in ctx["unknown_exercises"].items():
         if names:
             print(f"WARNING: unrecognized exercise names in {table_name}: {names}")
+    for issue in ctx["data_issues"]:
+        print(f"WARNING: {issue}")
 
     report_path = report.write_report(ctx)
     print(f"\nShin/spike status: {ctx['shin_alert']['note']}")

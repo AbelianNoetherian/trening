@@ -12,7 +12,7 @@ is always box_squat, S3 main lift is always back_squat, every week --
 trap bar deadlift isn't programmed in Block A under this override.
 """
 
-from block_plan import BlockPlan, PctLift
+from block_plan import BlockPlan, Layout, PctLift
 
 N_WEEKS = 7
 DELOAD_WEEK = 4
@@ -264,7 +264,8 @@ WEEKS = {
 BLOCK_A = BlockPlan(
     key="A",
     n_weeks=N_WEEKS,
-    deload_week=DELOAD_WEEK,
     weeks=WEEKS,
-    slot_names=SLOT_NAMES,
+    layout=Layout(SLOT_NAMES),
+    deload_weeks=DELOAD_WEEK,
+    test_weeks=DELOAD_WEEK,
 )

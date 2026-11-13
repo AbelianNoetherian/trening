@@ -520,24 +520,45 @@ def plot_execution_score_trend(df: pd.DataFrame) -> Optional[go.Figure]:
     return _apply_theme(fig)
 
 
+# Fixed color per timing method (identity follows the method, not its rank);
+# untimed/unknown methods share the muted ink.
+_TIMING_METHOD_COLORS = {
+    "photocell": CAT_BLUE,
+    "video240": CAT_ORANGE,
+    "video60": CAT_AQUA,
+    "hand": CAT_VIOLET,
+}
+
+
 def plot_kpi_trend(kpi_df: pd.DataFrame, test: str) -> Optional[go.Figure]:
-    """Line plot of one KPI test's value over time, with block shading."""
+    """
+    One KPI test's value over time, one series per timing method -- times
+    from different methods are never joined into one line -- with block shading.
+    """
     df = kpi_df[
         (kpi_df["test"] == test) & kpi_df["value"].notna() & kpi_df["date"].notna()
     ].sort_values("date")
     if df.empty:
         return None
+    methods = df["timing_method"].fillna("unknown")
     fig = go.Figure()
-    fig.add_trace(
-        go.Scatter(
-            x=df["date"],
-            y=df["value"],
-            mode="markers+lines",
-            line=dict(color=CAT_BLUE, width=_LINE_WIDTH),
-            name=test,
+    for method in sorted(methods.unique(), key=lambda m: (m not in _TIMING_METHOD_COLORS, m)):
+        part = df[methods == method]
+        fig.add_trace(
+            go.Scatter(
+                x=part["date"],
+                y=part["value"],
+                mode="markers+lines",
+                line=dict(color=_TIMING_METHOD_COLORS.get(method, INK_MUTED), width=_LINE_WIDTH),
+                name=method,
+            )
         )
+    fig.update_layout(
+        title=f"KPI trend: {test} (by timing method)",
+        yaxis_title="value",
+        height=_HEIGHT,
+        showlegend=True,
     )
-    fig.update_layout(title=f"KPI trend: {test}", yaxis_title="value", height=_HEIGHT)
     _shade_blocks(fig, df["date"].min(), df["date"].max())
     xrange = _single_point_xrange(df["date"])
     if xrange:

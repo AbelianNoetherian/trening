@@ -101,17 +101,32 @@ def _render_this_week(ctx: dict) -> None:
         st.info(
             "Today isn't inside a block with a detailed day-by-day plan yet (per "
             "sessions.csv's logged block, or the config fallback calendar if nothing's "
-            "logged yet). Currently covered: Block A, Block B."
+            "logged yet). Currently covered: Blocks A-D."
         )
         return
 
     header = f"Block {plan['block_key']} -- Week {plan['week']} of {plan['n_weeks']}"
-    if plan["is_deload"]:
-        header += " (deload + test)"
+    flags = [
+        label
+        for label, on in (("deload", plan["is_deload"]), ("test", plan.get("is_test")))
+        if on
+    ]
+    if flags:
+        header += f" ({' + '.join(flags)})"
     st.subheader(header)
+    if plan.get("theme"):
+        st.caption(plan["theme"])
 
     if plan.get("repeat_note"):
         st.info(f"Schedule adjusted: {plan['repeat_note']}")
+
+    niggle = plan.get("niggle_gate") or {}
+    if niggle.get("active"):
+        parts = ", ".join(f"{part} {score}" for part, score in niggle["flags"].items())
+        st.warning(
+            f"Niggle gate this week ({parts}): no pogos, hurdle hops or depth work, "
+            "Sunday plyos light, Thursday at the guardrail minimum with a strict stop rule."
+        )
 
     tl = plan.get("shin_traffic_light") or {}
     if tl.get("color") == "unknown":
@@ -134,15 +149,31 @@ def _render_this_week(ctx: dict) -> None:
     week_plan = plan["week_plan"]
     slots = list(week_plan)
     today_slot = plan.get("slot")
+    moved = (
+        f" (moved: {plan['slot_override_reason']})" if plan.get("slot_override_reason") else ""
+    )
     if today_slot is None:
-        st.caption("Today is a scheduled rest day (Wed/Sun) -- walks fine.")
-    else:
-        st.caption(f"Scheduled for today: {week_plan[today_slot]['slot_name']}")
+        st.caption(
+            f"Today is a scheduled rest day{moved} -- "
+            + (plan.get("rest_day_note") or "walks fine.")
+        )
+    elif today_slot in week_plan:
+        st.caption(f"Scheduled for today{moved}: {week_plan[today_slot]['slot_name']}")
 
+    if today_slot in slots:
+        default = slots.index(today_slot)
+    else:
+        # Rest day: preselect the next session later this week.
+        weekday = plan["date"].weekday()
+        upcoming = [
+            i for i, s in enumerate(slots)
+            if week_plan[s].get("weekday") is not None and week_plan[s]["weekday"] > weekday
+        ]
+        default = upcoming[0] if upcoming else 0
     selected = st.selectbox(
         "Session",
         slots,
-        index=slots.index(today_slot) if today_slot in slots else 0,
+        index=default,
         format_func=lambda s: week_plan[s]["slot_name"],
         help="Every session of this plan-week, so you can do them in a different "
         "order than the weekday template. Logging works the same either way.",
@@ -150,8 +181,17 @@ def _render_this_week(ctx: dict) -> None:
     session = week_plan[selected]
     if session["session_types"]:
         st.caption("Session type(s): " + ", ".join(session["session_types"]))
+    if session.get("external"):
+        st.info(
+            "Coach-run session: follow the group program. Below are your personal "
+            "guardrails, not a prescription."
+        )
     for label, detail in session["items"]:
         st.markdown(f"**{label}:** {detail}")
+    for label, items in session.get("fallback") or []:
+        with st.expander(f"If you can't attend: {label}"):
+            for item_label, detail in items:
+                st.markdown(f"**{item_label}:** {detail}")
 
     logged = plan.get("logged_this_week") or []
     if logged:
@@ -339,14 +379,24 @@ def _render_overview(ctx: dict) -> None:
             if ws["subjective_score"] is not None
             else "not logged yet",
         )
-        row2 = st.columns(2)
+        row2 = st.columns(4)
         row2[0].metric(
+            "High-intensity sprint, own",
+            f"{ws['high_intensity_m_own']:.0f} m",
+            help="Speed-session reps incl. run-in, from your own sessions.",
+        )
+        row2[1].metric(
+            "High-intensity sprint, group",
+            f"{ws['high_intensity_m_group']:.0f} m",
+            help="Same, from coach-run group sessions (GRP-SS, or external = 1).",
+        )
+        row2[2].metric(
             "Bike",
             f"{ws['total_bike_distance_km']:.1f} km",
             f"{ws['total_bike_duration_min']:.0f} min",
             delta_color="off",
         )
-        row2[1].metric(
+        row2[3].metric(
             "Total volume lifted (working sets)", f"{ws['total_volume_kg']:.0f} kg"
         )
         if ws["volume_by_main_lift"]:
