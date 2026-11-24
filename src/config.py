@@ -76,29 +76,12 @@ GROUP_SESSION_TYPES = {"GRP-SS"}
 # Every session_type code the forms offer -- used to flag typos/unknown codes
 # in data.validate_enums().
 SESSION_TYPES = {
-    "TEMPO",
-    "BIKE-Z",
-    "BIKE-P",
-    "BIKE-SE",
-    "GYM-H",
-    "GYM-C",
-    "GYM-E",
-    "GYM-U",
-    "ACC-1",
-    "ACC-H",
-    "ACC-S",
-    "ACC-T",
-    "MV-1",
-    "MV-W",
-    "MV-2",
-    "SPR-60",
-    "GRP-SS",
-    "SE-1",
-    "SE-2",
-    "SPE-1",
-    "SPE-2",
-    "TEST",
-    "OTHER",
+    "TEMPO", "BIKE-Z", "BIKE-P", "BIKE-SE",
+    "GYM-H", "GYM-C", "GYM-E", "GYM-U",
+    "ACC-1", "ACC-H", "ACC-S", "ACC-T",
+    "MV-1", "MV-W", "MV-2", "SPR-60", "GRP-SS",
+    "SE-1", "SE-2", "SPE-1", "SPE-2",
+    "TEST", "OTHER",
 }
 
 # sprint_reps.start_type: canonical values, plus aliases for older spellings
@@ -129,16 +112,8 @@ TIMING_OFFSETS_TO_PHOTOCELL_S = {
 # kpi_tests.test codes ("30m_fly" is the spelling the live form uses for
 # fly_30m -- see metrics._FLY_30M_TEST_NAMES).
 KPI_TESTS = {
-    "30m_standing",
-    "30m_block",
-    "60m_block",
-    "fly_30m",
-    "30m_fly",
-    "fly_20m",
-    "150m_test",
-    "300m_test",
-    "standing_long_jump",
-    "counter_movement_jump",
+    "30m_standing", "30m_block", "60m_block", "fly_30m", "30m_fly", "fly_20m",
+    "150m_test", "300m_test", "standing_long_jump", "counter_movement_jump",
     "bodyweight",
 }
 
@@ -155,15 +130,7 @@ SPRINT_VOLUME_RANGE_M = (
 # checks that each category below appears at least once per week.
 WEEKLY_TEMPLATE_CATEGORIES = {
     "speed_primary": {
-        "ACC-1",
-        "ACC-H",
-        "ACC-S",
-        "ACC-T",
-        "MV-1",
-        "MV-2",
-        "MV-W",
-        "SPR-60",
-        "GRP-SS",
+        "ACC-1", "ACC-H", "ACC-S", "ACC-T", "MV-1", "MV-2", "MV-W", "SPR-60", "GRP-SS",
     },
     "speed_secondary": {"SE-1", "SE-2", "SPE-1", "SPE-2", "TEMPO", "BIKE-P", "BIKE-SE"},
     "gym_heavy": {"GYM-H"},
@@ -176,11 +143,7 @@ WEEKLY_TEMPLATE_CATEGORIES = {
 # weeks). Kept to the original five so adding gym_upper above doesn't rewrite
 # those weeks' adherence.
 ADHERENCE_FALLBACK_CATEGORIES = [
-    "speed_primary",
-    "speed_secondary",
-    "gym_heavy",
-    "gym_explosive",
-    "easy_aerobic",
+    "speed_primary", "speed_secondary", "gym_heavy", "gym_explosive", "easy_aerobic",
 ]
 
 # Approximate block calendar (Section 2). Rough date ranges used only for
@@ -210,8 +173,25 @@ BLOCK_CALENDAR = [
 # logged.
 # Add an entry here when it happens; entries can stay forever, they're inert
 # once their block is in the past.
+BLOCK_WEEK_REPEATS = {
+    "A": [
+        {
+            "date": "2026-09-15",
+            "reason": "Travel shifted training days around and weather cancelled "
+            "the S1 track session -- week 7 repeats, block continues one week "
+            "longer than planned.",
+        },
+    ],
 
-## A and B had week repeats due to travel and weather disruptions, but edited out to unlock block C before a permanent timeline logic fix is implemented.
+    "B": [
+            {
+                "date": "2026-10-12",
+                "reason": "Sick kids and busy schedule "
+                "the S1 track session -- week 3 repeats, block continues one week "
+                "longer than planned.",
+            },
+        ],
+}
 
 # Per-date slot overrides -- for when a session moves to another day (weather,
 # facility hours). {"YYYY-MM-DD": {"slot": "S3", "reason": "..."}} makes slot S3
@@ -300,11 +280,7 @@ BODYWEIGHT_LOADED_EXERCISES = {"weighted_pullup", "weighted_stepup"}
 # ones where relative strength is the meaningful number, as opposed to
 # accessory/unilateral work.
 MAIN_LIFTS = {
-    "back_squat",
-    "front_squat",
-    "bench_press",
-    "trap_bar_deadlift",
-    "weighted_pullup",
+    "back_squat", "front_squat", "bench_press", "trap_bar_deadlift", "weighted_pullup",
 }
 
 # Long-term e1RM targets (kg), all on the same target date -- edit values or
