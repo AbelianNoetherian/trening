@@ -21,7 +21,7 @@
 | Day | Slot | Session | Where | Notes |
 |---|---|---|---|---|
 | **Thu** | S1 | **Group short-sprint session** (block starts, 60 m runs, drills) | Gneist, 18:30 | Main sprint day. Follow the coaches' program; apply the personal guardrails (Section 4). Fallback if missed. |
-| **Sun** | S3 | **Strength + power**: jumps and throws → main lift(s) → accessories → trunk A | Gneist | Combines the old S5 (explosive) and S3 (heavy). About 75–95 min. Four days before Thursday. |
+| **Sun** | S3 | **Strength + power**: drills, jumps and throws → main lift(s) → accessories → trunk A | Gneist | Combines the old S5 (explosive) and S3 (heavy). About 120-150 min. Four days before Thursday. |
 | **Mon** | S5 | **Upper + posterior chain**: Nordics (main dose), back extensions, upper body, calf/tib, trunk B | Gym or home | Three days before Thursday. Keep it moderate, no grinding. |
 | **Tue** | S2 | Easy bike, 40–50 min Z1–Z2 | — | Unchanged. Skip Gneist's Tuesday speed-endurance group (Erlend's choice: not the focus yet). |
 | **Wed** | — | Rest. Optional 10 min trunk A-lite at home | — | |
@@ -188,7 +188,7 @@ Ground-contact budget for Sunday: ≤ ~50 contacts. Thursday already brings a lo
 | 6 | 3×5, least assist yet | 3×6/leg | Odd |
 | 7 | 2×5 | 2×6/leg | Even |
 
-- **Upper body.** Odd weeks: strict press 3×5 @ ~75% + weighted pull-up 3×5. Even weeks: bench 3×6 @ ~70% + row 3×8. Strict press gets a little more emphasis than in Block B: it responds fast for Erlend and it trains trunk stiffness.
+- **Upper body.** Odd weeks: behind the neck push press 3×3 @ ~75% + weighted pull-up 3×5. Even weeks: bench 3×6 @ ~70% + row 3×8. Push press gets a little more emphasis than in Block B: it responds fast for Erlend and it trains trunk stiffness.
 - **Calf/tib** every week, as in Block B: calf raise 3×6–8, soleus iso 3×30–45 s, tibialis raise 3×15–20. Deload weeks at 2 sets.
   - Watch the right calf (tightness in Nov). Drop to 2 sets if it's tender the next morning.
 - **Trunk B** every Monday (Section 7).
@@ -294,7 +294,7 @@ Do not rewrite Block A/B history. Everything below must leave past weeks renderi
 5. **External sessions.** Add `external: bool` on a slot dict. When it's true, the UI shows the guardrail items as the main content, and logging defaults to `sessions.external = 1`.
 6. **Per-date slot override.** A config entry (like the repeat-week config), e.g. `{"2026-11-28": {"from": "S3", "to": "Sat"}}`, so weather swaps show the right plan on the right day.
 7. **Update `block_b_data.py` weeks 6–7** per Section 2: move items into the new slots, drop the S1 box-squat contrast, make S1 external with B's original MV/MV-2 content as Fallback A, and apply the week 7 Sunday adjustment. Update the module docstring to record the change and its date.
-8. **Create `block_c_data.py` and `block_d_data.py`** following the `block_b_data.py` pattern: static building blocks, helper builders, a `WEEKS` dict, and a `BlockPlan(...)`. Use `PctLift` for trap bar DL, back squat, front squat, strict press and bench; plain text for the rest.
+8. **Create `block_c_data.py` and `block_d_data.py`** following the `block_b_data.py` pattern: static building blocks, helper builders, a `WEEKS` dict, and a `BlockPlan(...)`. Use `PctLift` for trap bar DL, back squat, front squat, BTN push press and bench; plain text for the rest.
    - Reuse the trunk text and the calf/tib helpers.
    - Note in the docstrings: "Block C/D content from training_plan_update_blocks_C_D.md, 13 Nov 2026".
 9. **e1RM seeding** for lifts with no history: front squat = 0.80 × back squat e1RM; RFE split squat and back extension have no %. Mark the first session as "calibration" in the plan text.

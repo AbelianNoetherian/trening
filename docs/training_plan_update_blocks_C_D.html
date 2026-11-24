@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>training_plan_update_blocks_C_D.md</title>
+<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+<style>
+/* Tomorrow Theme */
+/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+/* Tomorrow Comment */
+.hljs-comment,
+.hljs-quote {
+	color: #8e908c;
+}
+
+/* Tomorrow Red */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #c82829;
+}
+
+/* Tomorrow Orange */
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #f5871f;
+}
+
+/* Tomorrow Yellow */
+.hljs-attribute {
+	color: #eab700;
+}
+
+/* Tomorrow Green */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #718c00;
+}
+
+/* Tomorrow Blue */
+.hljs-title,
+.hljs-section {
+	color: #4271ae;
+}
+
+/* Tomorrow Purple */
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #8959a8;
+}
+
+.hljs {
+	display: block;
+	overflow-x: auto;
+	color: #4d4d4c;
+	padding: 0.5em;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
+}
+</style>
+<link rel="stylesheet" href="file://C:\Users\myherl\markdown-pdf.css" type="text/css">
+<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+          ? 'dark'
+          : 'default'
+    });
+  </script>
+<h1 id="training-plan-update--gneist-schedule-block-b-remainder-blocks-c-and-d">Training Plan Update — Gneist Schedule, Block B Remainder, Blocks C and D</h1>
+<p><em>Written 13 Nov 2026. Two readers: Erlend, and a Claude Code agent implementing the changes in the Python block-plan code (<code>block_plan.py</code>, <code>block_b_data.py</code>, new <code>block_c_data.py</code>, new <code>block_d_data.py</code>). The code checklist is in Section 9.</em></p>
+<hr>
+<h2 id="0-summary">0. Summary</h2>
+<ol>
+<li><strong>The weekly layout changes.</strong> The Thursday group sprint session at Gneist is now the main sprint day. Sunday at Gneist becomes one combined strength-and-power session. Monday becomes upper body plus hamstring/calf/trunk accessory work. Saturday is an optional short starts session.</li>
+<li><strong>The new layout applies from now</strong>, including the rest of Block B (weeks 6–7). Block B's loads and progressions stay the same; only where they happen changes.</li>
+<li><strong>Sprint content is no longer prescribed</strong> on group days. The app shows &quot;follow the group program&quot;, personal guardrails, and a <strong>fallback session</strong> for days Erlend can't attend.</li>
+<li><strong>Block C (23 Nov – 10 Jan): strength accumulation, hinge emphasis.</strong> Trap bar deadlift is the primary lift; back squat is kept as a lower-volume secondary lift. A Christmas deload is built in.</li>
+<li><strong>Block D (11 Jan – 28 Feb): intensification and power, front-squat block.</strong> Front squat replaces back squat as the squat pattern; trap bar stays as a fast secondary lift. Optional indoor 60 m race.</li>
+<li><strong>Box squat contrast and the PAP primer are retired</strong> for winter. They depended on Erlend controlling the sprint session, which he no longer does on Thursdays. They can return in spring for his own sessions.</li>
+<li><strong>Engine changes needed:</strong> a weekday→slot map per block, several deload/test weeks per block, a per-date slot override, a fallback-session concept, and new codes. Details in Section 9.</li>
+</ol>
+<hr>
+<h2 id="1-new-weekly-layout">1. New weekly layout</h2>
+<table>
+<thead>
+<tr>
+<th>Day</th>
+<th>Slot</th>
+<th>Session</th>
+<th>Where</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Thu</strong></td>
+<td>S1</td>
+<td><strong>Group short-sprint session</strong> (block starts, 60 m runs, drills)</td>
+<td>Gneist, 18:30</td>
+<td>Main sprint day. Follow the coaches' program; apply the personal guardrails (Section 4). Fallback if missed.</td>
+</tr>
+<tr>
+<td><strong>Sun</strong></td>
+<td>S3</td>
+<td><strong>Strength + power</strong>: jumps and throws → main lift(s) → accessories → trunk A</td>
+<td>Gneist</td>
+<td>Combines the old S5 (explosive) and S3 (heavy). About 75–95 min. Four days before Thursday.</td>
+</tr>
+<tr>
+<td><strong>Mon</strong></td>
+<td>S5</td>
+<td><strong>Upper + posterior chain</strong>: Nordics (main dose), back extensions, upper body, calf/tib, trunk B</td>
+<td>Gym or home</td>
+<td>Three days before Thursday. Keep it moderate, no grinding.</td>
+</tr>
+<tr>
+<td><strong>Tue</strong></td>
+<td>S2</td>
+<td>Easy bike, 40–50 min Z1–Z2</td>
+<td>—</td>
+<td>Unchanged. Skip Gneist's Tuesday speed-endurance group (Erlend's choice: not the focus yet).</td>
+</tr>
+<tr>
+<td><strong>Wed</strong></td>
+<td>—</td>
+<td>Rest. Optional 10 min trunk A-lite at home</td>
+<td>—</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Fri</strong></td>
+<td>—</td>
+<td>Rest, or an easy 20–30 min flush ride</td>
+<td>—</td>
+<td>The day after the sprint session.</td>
+</tr>
+<tr>
+<td><strong>Sat</strong></td>
+<td>S4</td>
+<td><strong>Optional technical starts</strong>: 4–6 block starts × 10–20 m at moderate effort + Nordics (light) + trunk A-lite</td>
+<td>Gneist if access, else skip</td>
+<td>Skip if anything is sore or if Thursday was a big session.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why this order:</strong> the heavy lower-body session sits four days before the sprint session. Hamstring eccentrics (Monday) are 72 h before it. Nothing hard is the day before Thursday. Two sessions a week (Thu + Sun) need the facility; the rest can be done anywhere.</p>
+<p><strong>Slot keys:</strong> the code keeps the slot keys <code>S1</code>–<code>S5</code>, but in Blocks C and D they mean different things (table above). Analytics must group by <code>session_type</code>, never by slot key.</p>
+<hr>
+<h2 id="2-block-b-remainder-weeks-67--move-to-the-new-layout">2. Block B remainder (weeks 6–7) — move to the new layout</h2>
+<p>Per the app's current block calendar after the repeat week: wk 6 = 9–15 Nov, wk 7 = 16–22 Nov. <strong>The agent must check this against the repeat-week config.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Old slot content (block_b_data)</th>
+<th>Goes to</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1 MV-1 / MV-W sprint</td>
+<td><strong>Thu group</strong></td>
+<td>Replaced by the group program + guardrails + fallback (fallback = B's original MV content for that week)</td>
+</tr>
+<tr>
+<td>S1 box squat contrast + jump</td>
+<td>—</td>
+<td><strong>Dropped.</strong> It can't follow Thursday's group session.</td>
+</tr>
+<tr>
+<td>S1 Nordics main dose</td>
+<td><strong>Mon</strong></td>
+<td>Same dose as B data (wk 6: 3×5, wk 7: 2×4)</td>
+</tr>
+<tr>
+<td>S1 trunk A</td>
+<td><strong>Sun</strong></td>
+<td>Same text</td>
+</tr>
+<tr>
+<td>S3 main lift, RDL, optional accessory</td>
+<td><strong>Sun</strong></td>
+<td>Same loads/% as B data (wk 6: trap bar 3×3 @85% RPE 8; wk 7: back squat 3×2 @89% RPE 8). Keep the &quot;RDLs never grinding&quot; note, but change the reason to &quot;Thursday is the sprint day&quot;.</td>
+</tr>
+<tr>
+<td>S3 upper maintenance, calf/tib, trunk B</td>
+<td><strong>Mon</strong></td>
+<td>Same</td>
+</tr>
+<tr>
+<td>S4 MV-2</td>
+<td><strong>Thu fallback only</strong></td>
+<td>MV-2 is the fallback content if the group session is missed</td>
+</tr>
+<tr>
+<td>S5 jumps, trap bar jump squat, throws</td>
+<td><strong>Sun</strong> (first, before lifting)</td>
+<td>Same content</td>
+</tr>
+<tr>
+<td>S5 Nordics light</td>
+<td><strong>Sat</strong></td>
+<td>Same (2×3)</td>
+</tr>
+<tr>
+<td>S5 bike</td>
+<td><strong>Fri</strong> (optional flush) or dropped</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Week 7 adjustment:</strong> don't stack two peaks on Sunday. Run wk 7 Sunday as jumps (3×3 each, best quality) → back squat 3×2 @89% → RDL 2×5. Skip the optional accessory. This is the last loaded week before Block C opens with a deload.</p>
+<hr>
+<h2 id="3-block-calendar-deloads-and-tests">3. Block calendar, deloads and tests</h2>
+<p>Dates assume no more repeat weeks; the repeat-week config shifts everything automatically.</p>
+<h3 id="block-c--7-weeks-23-nov-2026--10-jan-2027">Block C — 7 weeks, 23 Nov 2026 – 10 Jan 2027</h3>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Dates</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>23–29 Nov</td>
+<td><strong>Deload + KPI test</strong></td>
+<td>The test Block B never got. Photocells at Gneist.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>30 Nov – 6 Dec</td>
+<td>Build</td>
+<td></td>
+</tr>
+<tr>
+<td>3</td>
+<td>7–13 Dec</td>
+<td>Build</td>
+<td></td>
+</tr>
+<tr>
+<td>4</td>
+<td>14–20 Dec</td>
+<td>Peak</td>
+<td></td>
+</tr>
+<tr>
+<td>5</td>
+<td>21–27 Dec</td>
+<td><strong>Deload (Christmas)</strong></td>
+<td>Facility likely closed; family week. Home/fallback versions.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>28 Dec – 3 Jan</td>
+<td>Build</td>
+<td>Gneist hours may be reduced.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>4–10 Jan</td>
+<td>Peak (block close)</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="block-d--7-weeks-11-jan--28-feb-2027">Block D — 7 weeks, 11 Jan – 28 Feb 2027</h3>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Dates</th>
+<th>Type</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>11–17 Jan</td>
+<td><strong>Deload + KPI test</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>2</td>
+<td>18–24 Jan</td>
+<td>Build</td>
+<td></td>
+</tr>
+<tr>
+<td>3</td>
+<td>25–31 Jan</td>
+<td>Build</td>
+<td></td>
+</tr>
+<tr>
+<td>4</td>
+<td>1–7 Feb</td>
+<td>Peak</td>
+<td></td>
+</tr>
+<tr>
+<td>5</td>
+<td>8–14 Feb</td>
+<td><strong>Deload / optional indoor 60 m race</strong></td>
+<td>Race only if a suitable local indoor meet exists (ask the coaches). If none, run a KPI test here instead.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>15–21 Feb</td>
+<td>Build</td>
+<td></td>
+</tr>
+<tr>
+<td>7</td>
+<td>22–28 Feb</td>
+<td>Peak (block close)</td>
+<td>Block E (spring, outdoor season prep) opens with a test.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Engine:</strong> these blocks have two deload weeks each, and test weeks that are separate from deloads. <code>deload_week: int</code> must become a collection (Section 9).</p>
+<h3 id="kpi-battery-gneist-photocells--every-test-week">KPI battery (Gneist, photocells) — every test week</h3>
+<p>Test fresh: at least 48 h after the last hard session, with the full warm-up.</p>
+<ol>
+<li><strong>30 m from blocks</strong> ×2 — new primary acceleration KPI.</li>
+<li><strong>30 m standing start</strong> ×1 — continuity with the Block A test (24 Aug).</li>
+<li><strong>Flying 30 m</strong> ×2 (30 m build) — headline top-speed KPI.</li>
+<li><strong>60 m from blocks</strong> ×1 — optional; race proxy, only if fresh after 1–3.</li>
+<li><strong>Standing long jump</strong> ×3, <strong>CMJ</strong> ×3 (mat or 240 fps flight time), <strong>bodyweight</strong>.</li>
+</ol>
+<ul>
+<li><strong>Timing method on every attempt.</strong> Photocell, hand and video times are never compared directly.</li>
+<li><strong>Calibration:</strong> on 1–2 photocell reps, also film at 240 fps, to measure the offset between video and photocell timing.</li>
+<li><strong>Start setup:</strong> log the photocell start setup (first-movement trigger vs beam, distance behind the line) and the block settings.</li>
+<li><strong>Test day placement:</strong> on a deload Thursday, ask whether the coaches can time the battery within the group session. Otherwise run it on Sunday at Gneist instead of the strength session, which is light that week anyway.</li>
+</ul>
+<hr>
+<h2 id="4-thursday-sprint-session-s1--guardrails-and-fallback">4. Thursday sprint session (S1) — guardrails and fallback</h2>
+<h3 id="41-group-session-default">4.1 Group session (default)</h3>
+<p>The app shows: <strong>&quot;Follow the group program. Log reps, distances, start types and times.&quot;</strong> plus these guardrails:</p>
+<ul>
+<li><strong>Effort ceiling.</strong> 60 m runs at ~95%. The last rep is never the max-effort rep; being over-eager on the last rep is what caused the hamstring warning on 12 Nov.</li>
+<li><strong>Rep caps (early Block C).</strong> Maximum ~6 × 60 m, or ~400 m of near-max running, plus 4–6 block starts. Cutting the coaches' rep count is always allowed; tell them.</li>
+<li><strong>Stop rule.</strong> Any hamstring or calf tightness, a &quot;pinch&quot; during or right after a rep, or a rep clearly slower than the previous ones: sprinting is done for the day. Drills are fine.</li>
+<li><strong>Readiness.</strong> Same rule as Block B: if the 7-day HRV mean is under 110 ms, or RHR is 44 or higher two mornings running, or sleep was under 6 h, cut 1–2 reps and keep intensity and rest.</li>
+<li><strong>Deload weeks.</strong> Attend, but run starts plus 2–3 × 60 m at ~90%, or the test battery.</li>
+<li><strong>Warm-up add-ons</strong>, if the group warm-up doesn't include them: arm-swing drill (2×10 s) and pogos (low dose, shin-gated, Section 6).</li>
+</ul>
+<h3 id="42-fallback-a--track-or-indoor-straight-available">4.2 Fallback A — track or indoor straight available</h3>
+<p>Logged with the real session type (<code>ACC-1</code>, <code>MV-1</code>, <code>SPR-60</code>) and <code>substituted = 1</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C build weeks (2–4, 6–7)</td>
+<td>4–6 block or 3-point starts × 20 m (~90%, 2–3 min rest) → 4–5 × 60 m from a ~2 m rolling start @ ~95%, 4–5 min rest. If 5 reps: sets of 3 + 2 with 8 min between sets.</td>
+</tr>
+<tr>
+<td>D build weeks</td>
+<td>4 block starts × 30 m (timed) → 3 × flying 20 m (30–40 m build) → 2–3 × 60 m from blocks @ 95–98%, full rest (5–8 min)</td>
+</tr>
+<tr>
+<td>Deload weeks</td>
+<td>3 starts × 20 m + 2 × 60 m @ ~90%</td>
+</tr>
+</tbody>
+</table>
+<p>Time every rep. Use photocells if available, otherwise video at 240 fps. Log <code>timing_method</code>.</p>
+<h3 id="43-fallback-b--no-track-ice-closures-christmas">4.3 Fallback B — no track (ice, closures, Christmas)</h3>
+<ul>
+<li><strong>BIKE-P:</strong> 6–8 × 6–8 s maximal seated-to-standing starts against heavy resistance, 2–3 min rest.</li>
+<li><strong>Hill sprints</strong> 4–6 × 20–30 m, only if the surface is dry and safe.</li>
+<li><strong>Otherwise:</strong> wall drills + A-skips + 3 × 3 broad jumps indoors.</li>
+</ul>
+<hr>
+<h2 id="5-gym-content--blocks-c-and-d">5. Gym content — Blocks C and D</h2>
+<h3 id="51-principles-for-the-winter">5.1 Principles for the winter</h3>
+<ul>
+<li><strong>Hamstrings and hinges first.</strong> Erlend is quad-dominant, his hamstrings are the injury risk at top speed, and deep back squats cost the most recovery. Shift the emphasis to hinges and posterior-chain strength.</li>
+<li><strong>Squats stay in the program.</strong> Back squat stays in Block C at lower volume. Block D replaces it with front squats: same squat pattern, more upright torso, more trunk demand, less spinal loading and generally less recovery cost. Back squat returns in Block E, which keeps the 180 kg goal on track for spring.</li>
+<li><strong>Strength can take more of the weekly effort in winter</strong>, since there's only one hard sprint day. It still never compromises Thursday: Sunday is the only heavy lower-body day, and Monday stays moderate.</li>
+<li><strong>Loads:</strong> main lifts are %1RM against tracked e1RM (<code>PctLift</code>). Accessories are kg/reps with RPE caps.</li>
+<li><strong>New lifts start with a calibration session:</strong> work up to the prescribed RPE, log it, and let the e1RM seed from that. This applies to front squat, rear-foot-elevated (RFE) split squat and back extension.</li>
+</ul>
+<h3 id="52-block-c--strength-accumulation-hinge-emphasis">5.2 Block C — strength accumulation, hinge emphasis</h3>
+<p><strong>Sunday (S3) — session order:</strong> jumps → throws → trap bar DL (with a contrast jump) → back squat → RFE split squat → (optional hip thrust) → trunk A.</p>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Trap bar DL (primary)</th>
+<th>Contrast</th>
+<th>Back squat (secondary)</th>
+<th>RFE split squat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 (deload/test)</td>
+<td>3×3 @ 65%, RPE 5</td>
+<td>—</td>
+<td>2×3 @ 65%</td>
+<td>—</td>
+</tr>
+<tr>
+<td>2</td>
+<td>4×5 @ 75%, RPE 7</td>
+<td>2 broad jumps ~60–90 s after each set</td>
+<td>3×4 @ 72%, RPE ≤7</td>
+<td>3×6/leg (calibrate)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>4×4 @ 79%, RPE 7–8</td>
+<td>same</td>
+<td>3×4 @ 75%, RPE ≤7</td>
+<td>3×6/leg, +load</td>
+</tr>
+<tr>
+<td>4</td>
+<td>4×3 @ 83%, RPE 8</td>
+<td>same</td>
+<td>3×3 @ 78%, RPE ≤7</td>
+<td>3×5/leg</td>
+</tr>
+<tr>
+<td>5 (Christmas deload)</td>
+<td>3×3 @ 65% if a gym is available, else skip</td>
+<td>—</td>
+<td>skip</td>
+<td>home: bodyweight split squat 2×10/leg</td>
+</tr>
+<tr>
+<td>6</td>
+<td>4×4 @ 80%, RPE 7–8</td>
+<td>same</td>
+<td>3×3 @ 78%</td>
+<td>3×5/leg, +load</td>
+</tr>
+<tr>
+<td>7</td>
+<td>3×3 @ 86%, RPE 8</td>
+<td>same</td>
+<td>3×2 @ 80%, RPE ≤7</td>
+<td>2×5/leg</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Optional hip thrust 2×8 in weeks 2, 4 and 6 if time allows.</li>
+<li><strong>No separate RDL in Block C</strong> on Sunday: the trap bar plus Monday's back extensions cover the hinge.</li>
+</ul>
+<p><strong>Sunday jumps and throws (before lifting):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Jumps</th>
+<th>Trap bar jump squat</th>
+<th>Throws</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Broad jump 2×3 (light)</td>
+<td>2×3 light, speed only</td>
+<td>Skip</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Broad jump 3×3 + hurdle hops 3×4</td>
+<td>4×3 @ ~20–25% TBDL 1RM (55 kg cap if still a launch)</td>
+<td>Rotational, 5 kg, 3×5/side</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Standing triple jump 3×3 + hurdle hops 3×4</td>
+<td>4×3 @ ~22–25%</td>
+<td>Overhead, 5 kg, 3×5</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Alternating-leg bounds 4×4/leg</td>
+<td>4×3 @ ~25%</td>
+<td>Rotational, 5 kg, 3×5/side</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Skip (or 2×3 broad jumps at home)</td>
+<td>Skip</td>
+<td>Skip</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Depth drops (20–30 cm, stick) 3×3 + broad jump 3×3</td>
+<td>4×3 @ ~25%</td>
+<td>Overhead, 5 kg, 3×5</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Best combo: triple jump 3×3 + bounds 3×4</td>
+<td>3×3 @ ~25%</td>
+<td>Rotational, 5 kg, 3×5/side</td>
+</tr>
+</tbody>
+</table>
+<p>Ground-contact budget for Sunday: ≤ ~50 contacts. Thursday already brings a lot.</p>
+<p><strong>Monday (S5) — upper + posterior chain:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Nordic eccentric (main)</th>
+<th>Single-leg 45° back extension</th>
+<th>Upper (alternating)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>2×3</td>
+<td>2×8/leg, bodyweight (calibrate)</td>
+<td>Odd</td>
+</tr>
+<tr>
+<td>2</td>
+<td>3×4</td>
+<td>3×8/leg</td>
+<td>Even</td>
+</tr>
+<tr>
+<td>3</td>
+<td>3×5</td>
+<td>3×8/leg, +plate</td>
+<td>Odd</td>
+</tr>
+<tr>
+<td>4</td>
+<td>3×5, less assist</td>
+<td>3×6/leg, +load</td>
+<td>Even</td>
+</tr>
+<tr>
+<td>5</td>
+<td>2×3 (home, if possible)</td>
+<td>skip</td>
+<td>Home push-ups/pull-ups</td>
+</tr>
+<tr>
+<td>6</td>
+<td>3×5, least assist yet</td>
+<td>3×6/leg</td>
+<td>Odd</td>
+</tr>
+<tr>
+<td>7</td>
+<td>2×5</td>
+<td>2×6/leg</td>
+<td>Even</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Upper body.</strong> Odd weeks: strict press 3×5 @ ~75% + weighted pull-up 3×5. Even weeks: bench 3×6 @ ~70% + row 3×8. Strict press gets a little more emphasis than in Block B: it responds fast for Erlend and it trains trunk stiffness.</li>
+<li><strong>Calf/tib</strong> every week, as in Block B: calf raise 3×6–8, soleus iso 3×30–45 s, tibialis raise 3×15–20. Deload weeks at 2 sets.
+<ul>
+<li>Watch the right calf (tightness in Nov). Drop to 2 sets if it's tender the next morning.</li>
+</ul>
+</li>
+<li><strong>Trunk B</strong> every Monday (Section 7).</li>
+<li><strong>Saturday light Nordics:</strong> 2×3, from week 2.</li>
+</ul>
+<h3 id="53-block-d--intensification-and-power-front-squat-block">5.3 Block D — intensification and power, front-squat block</h3>
+<p><strong>Sunday (S3) — session order:</strong> jumps → throws → front squat → trap bar DL (fast) → RDL → trunk A.</p>
+<table>
+<thead>
+<tr>
+<th>Wk</th>
+<th>Front squat (primary)</th>
+<th>Trap bar DL (secondary, bar speed)</th>
+<th>RDL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 (deload/test)</td>
+<td>Calibration: work up to a triple @ RPE 6, then 2×3 at that load</td>
+<td>3×2 @ 65%</td>
+<td>2×6 light</td>
+</tr>
+<tr>
+<td>2</td>
+<td>4×4 @ 75%, RPE 7</td>
+<td>4×2 @ 70%, max speed</td>
+<td>3×6, RPE 6</td>
+</tr>
+<tr>
+<td>3</td>
+<td>4×3 @ 80%, RPE 7–8</td>
+<td>4×2 @ 72%</td>
+<td>3×6, +2.5–5 kg</td>
+</tr>
+<tr>
+<td>4</td>
+<td>4×3 @ 83%, RPE 8</td>
+<td>4×2 @ 75%</td>
+<td>3×5, +2.5 kg</td>
+</tr>
+<tr>
+<td>5 (deload / race)</td>
+<td>3×2 @ 70% (or skip in race week)</td>
+<td>3×2 @ 65%</td>
+<td>skip</td>
+</tr>
+<tr>
+<td>6</td>
+<td>4×2 @ 86%, RPE 8</td>
+<td>3×2 @ 75%</td>
+<td>3×5</td>
+</tr>
+<tr>
+<td>7</td>
+<td>3×2 @ 88–90%, RPE 8</td>
+<td>3×2 @ 75%</td>
+<td>2×5, RPE ≤7</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Front squat e1RM seed:</strong> if no history exists, seed it at ~80% of the current back squat e1RM, then let week 1 recalibrate it.</li>
+<li><strong>Trap bar DL:</strong> every rep fast. If a rep slows visibly, end the set. This keeps the hinge strength from Block C without adding fatigue.</li>
+<li><strong>Back squat:</strong> not trained in Block D. It returns in Block E.
+<ul>
+<li><strong>Alternative</strong>, if Erlend prefers to keep it: in weeks 2, 4 and 6, work up to one double @ RPE 7 before the front squats. This is a decision for Erlend; the default is &quot;not trained&quot;.</li>
+</ul>
+</li>
+</ul>
+<p><strong>Sunday jumps and throws (Block D):</strong></p>
+<ul>
+<li><strong>Depth jumps.</strong> Only if the next-morning shin score was 0 throughout Block C. Then: depth jumps from 30 cm, 3×3, in weeks 2–4. Otherwise, depth drops as in Block C.</li>
+<li><strong>Single-leg work:</strong> single-leg hops 3×4/leg and speed bounds 3×20 m.</li>
+<li><strong>Trap bar jump squat:</strong> 4×3 @ ~25–30% with max intent.</li>
+<li><strong>Throws:</strong> lighter and faster (3–4 kg) — rotational scoop toss and overhead, 3×5.</li>
+<li><strong>Deload/race week:</strong> light hops only.</li>
+</ul>
+<p><strong>Monday (Block D):</strong></p>
+<ul>
+<li>Nordics move toward full reps. Main dose 3×3–5 with minimal assist; once 3 unassisted reps are controlled, use full Nordics 2×3.</li>
+<li>Back extensions 3×6/leg, loaded.</li>
+<li>Upper, calf/tib and trunk B as in Block C.</li>
+<li>Saturday light Nordics: 2×3.</li>
+</ul>
+<hr>
+<h2 id="6-plyo-and-shin-rules-carried-over-adapted">6. Plyo and shin rules (carried over, adapted)</h2>
+<ul>
+<li><strong>Pogos:</strong> sprint-day warm-ups only (Thu, Sat), 2×10 → 3×15 over the build weeks. None in deload weeks.</li>
+<li><strong>Shin gate (unchanged):</strong> a next-morning shin score of 1 or more means no pogos, hurdle hops or depth work that week, and Thursday at the guardrail minimum.</li>
+<li><strong>New: niggle gate.</strong> The same rule applies to the calves, Achilles and hamstrings. If one of them scores 1 or more the next morning, that week's Sunday plyos go to the light version, and Thursday's stop rule is strict.</li>
+</ul>
+<hr>
+<h2 id="7-trunk-blocks">7. Trunk blocks</h2>
+<p>Same exercises and principles as Block B (always after sprinting or lifting, log every set, progress only on clean reps). Phases mapped onto the new calendar (&quot;B … text&quot; = the matching entry in Block B's <code>_TRUNK_A_PHASES</code> / <code>_TRUNK_B_PHASES</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Block C/D week</th>
+<th>Trunk A (Sun; Sat/Wed lite = 1 set of each)</th>
+<th>Trunk B (Mon)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 (deload)</td>
+<td>B &quot;deload&quot; text</td>
+<td>B &quot;deload&quot; text</td>
+</tr>
+<tr>
+<td>2–3</td>
+<td>B &quot;wk3&quot; text</td>
+<td>B &quot;wk3&quot; text</td>
+</tr>
+<tr>
+<td>4, 6, 7</td>
+<td>B &quot;late&quot; text</td>
+<td>B &quot;late&quot; text</td>
+</tr>
+<tr>
+<td>5 (deload)</td>
+<td>B &quot;deload&quot; text</td>
+<td>B &quot;deload&quot; text</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Block D additions:</strong></p>
+<ul>
+<li><strong>Trunk A:</strong> replace the suitcase carry with a single-arm overhead carry (2×20 m/side) in weeks 2–4. Copenhagen planks go to long lever with top-leg movement.</li>
+<li><strong>Trunk B:</strong> replace the dead bug with an ab-wheel rollout 3×6–8.</li>
+</ul>
+<hr>
+<h2 id="8-logging-and-analytics-improvements">8. Logging and analytics improvements</h2>
+<ol>
+<li><strong>New session types:</strong> <code>GRP-SS</code> (Gneist group short-sprint session), <code>GYM-U</code> (Monday upper + posterior chain), <code>ACC-T</code> (Saturday technical starts).
+<ul>
+<li>Sunday is logged as <strong>two sessions</strong>, <code>GYM-E</code> (jumps/throws) and <code>GYM-H</code> (lifts), the same day. This keeps Block A/B analytics continuous.</li>
+</ul>
+</li>
+<li><strong>New sprint exercise codes:</strong> <code>block_start</code>, <code>sprint_60m</code>.
+<ul>
+<li>New <code>start_type</code> values: <code>block</code>, <code>rolling</code>. Standardise the existing ones to <code>standing</code>, <code>three_point</code>, <code>pushup</code>, <code>fly</code>.</li>
+</ul>
+</li>
+<li><strong>New strength codes:</strong> <code>front_squat</code>, <code>rfe_split_squat</code>, <code>back_extension_sl</code>, <code>overhead_carry</code>, <code>ab_wheel</code>, <code>scoop_toss</code>. New jump codes: <code>single_leg_hop</code>, <code>speed_bound</code> (<code>depth_jump</code> already exists).</li>
+<li><strong>New KPI test codes:</strong> <code>30m_block</code>, <code>60m_block</code>.</li>
+<li><strong><code>timing_method</code> enum:</strong> <code>photocell</code>, <code>hand</code>, <code>video240</code>, <code>video60</code>, <code>none</code>.
+<ul>
+<li>Analytics must <strong>never</strong> compare across timing methods without a stated offset.</li>
+<li>Store a hand-timing flag and, once measured, the video→photocell calibration offset in config.</li>
+</ul>
+</li>
+<li><strong>Group-session flag:</strong> <code>sessions.external = 1</code> for group sessions, so own-program and coach-program volume can be separated. Keep logging every rep that was run, including times when they're given.</li>
+<li><strong>Niggle scores</strong> in <code>daily_log</code>. Generalise <code>shin_score</code> into scored body parts: <code>shin</code>, <code>calf_l</code>, <code>calf_r</code>, <code>achilles_l</code>, <code>achilles_r</code>, <code>ham_l</code>, <code>ham_r</code> (0–3). Keep <code>shin_score</code> as an alias for history.</li>
+<li><strong>Weekly metrics to add to the dashboard:</strong>
+<ul>
+<li>near-max sprint metres, split own vs group</li>
+<li>ground contacts (jumps + pogos)</li>
+<li>e1RM trends for trap bar, back squat and front squat</li>
+<li>Nordic assist level (<code>band</code> / <code>hand</code> / <code>none</code> + reps)</li>
+<li>KPI results by timing method</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h2 id="9-implementation-checklist-for-the-claude-code-agent">9. Implementation checklist (for the Claude Code agent)</h2>
+<p>Do not rewrite Block A/B history. Everything below must leave past weeks rendering exactly as before.</p>
+<ol>
+<li><strong>Weekday → slot map per block.</strong>
+<ul>
+<li>Move the hard-coded weekday mapping into <code>BlockPlan</code> (e.g. <code>weekday_slots: dict[int, str]</code>). Default to the old map, so Blocks A and B are unchanged by default.</li>
+<li>Add an <code>effective_from</code> date mechanism, so Block B uses the new map from wk 6 onward (Section 2).</li>
+<li>New map: Thu→S1, Sun→S3, Mon→S5, Tue→S2, Sat→S4. Wed/Fri have no slot (the UI shows the optional rest-day items).</li>
+</ul>
+</li>
+<li><strong>Per-block <code>SLOT_NAMES</code></strong> reflecting Section 1.</li>
+<li><strong>Several deload and test weeks.</strong> Replace <code>deload_week: int</code> with <code>deload_weeks: set[int]</code>, and add <code>test_weeks: set[int]</code>. Keep backward compatibility: an <code>int</code> is converted to <code>{int}</code>.
+<ul>
+<li>C: deload {1, 5}, test {1}.</li>
+<li>D: deload {1, 5}, test {1, 5}. Week 5 of D is a race or a test.</li>
+</ul>
+</li>
+<li><strong>Fallback sessions.</strong> Add an optional <code>fallback</code> key to a slot dict, holding a list of <code>(label, items)</code> variants (&quot;Fallback A — track available&quot;, &quot;Fallback B — no track&quot;). Render it collapsed under the main items. If the UI can't collapse, render it as items prefixed &quot;If you can't attend:&quot;.</li>
+<li><strong>External sessions.</strong> Add <code>external: bool</code> on a slot dict. When it's true, the UI shows the guardrail items as the main content, and logging defaults to <code>sessions.external = 1</code>.</li>
+<li><strong>Per-date slot override.</strong> A config entry (like the repeat-week config), e.g. <code>{&quot;2026-11-28&quot;: {&quot;from&quot;: &quot;S3&quot;, &quot;to&quot;: &quot;Sat&quot;}}</code>, so weather swaps show the right plan on the right day.</li>
+<li><strong>Update <code>block_b_data.py</code> weeks 6–7</strong> per Section 2: move items into the new slots, drop the S1 box-squat contrast, make S1 external with B's original MV/MV-2 content as Fallback A, and apply the week 7 Sunday adjustment. Update the module docstring to record the change and its date.</li>
+<li><strong>Create <code>block_c_data.py</code> and <code>block_d_data.py</code></strong> following the <code>block_b_data.py</code> pattern: static building blocks, helper builders, a <code>WEEKS</code> dict, and a <code>BlockPlan(...)</code>. Use <code>PctLift</code> for trap bar DL, back squat, front squat, strict press and bench; plain text for the rest.
+<ul>
+<li>Reuse the trunk text and the calf/tib helpers.</li>
+<li>Note in the docstrings: &quot;Block C/D content from training_plan_update_blocks_C_D.md, 13 Nov 2026&quot;.</li>
+</ul>
+</li>
+<li><strong>e1RM seeding</strong> for lifts with no history: front squat = 0.80 × back squat e1RM; RFE split squat and back extension have no %. Mark the first session as &quot;calibration&quot; in the plan text.</li>
+<li><strong>Codes and enums</strong> from Section 8: add them to <code>exercises.csv</code> and to the Forms dropdowns. Validate enums in the pipeline: reject unknown codes, require numeric distances, and enforce uniqueness on session + exercise + set/rep.</li>
+<li><strong>Tests:</strong>
+<ul>
+<li>Block A/B rendering is unchanged for dates before 9 Nov 2026.</li>
+<li>Block B wk 6–7 render with the new map.</li>
+<li>C/D week numbers follow the repeat-week config.</li>
+<li>Deload/test flags resolve for C wk 1/5 and D wk 1/5.</li>
+<li>Fallback and external flags render.</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h2 id="10-open-questions-erlend-to-fill-in-the-code-should-treat-them-as-config">10. Open questions (Erlend to fill in; the code should treat them as config)</h2>
+<ul>
+<li>Gneist opening hours over Christmas and New Year, and whether members can use the indoor straight outside group sessions. This decides whether Fallback A or B is the default in C wk 5–6.</li>
+<li>Photocell availability for the C wk 1 test, and its start-trigger setup.</li>
+<li>Local indoor meets in Feb 2027 (candidate for D wk 5).</li>
+<li>Back squat in Block D: &quot;not trained&quot; (default) or &quot;top double every other week&quot;.</li>
+</ul>
+
+</body>
+</html>

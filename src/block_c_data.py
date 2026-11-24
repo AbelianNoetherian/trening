@@ -59,7 +59,7 @@ _CALF_TIB_C = CALF_TIB + (
     " Watch the right calf (tightness in Nov): drop to 2 sets if it's tender the next "
     "morning."
 )
-_UPPER_ODD = [PctLift("strict_press", 0.75, "3x5"), "weighted pull-up 3x5"]
+_UPPER_ODD = [PctLift("btn_push_press", 0.75, "3x3"), "weighted pull-up 3x5"]
 _UPPER_EVEN = [PctLift("bench_press", 0.70, "3x6"), "row 3x8"]
 _CONTRAST = "2 broad jumps ~60-90 s after each trap bar set."
 _SUNDAY_NOTES = (
