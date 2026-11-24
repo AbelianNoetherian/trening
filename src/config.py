@@ -210,16 +210,8 @@ BLOCK_CALENDAR = [
 # logged.
 # Add an entry here when it happens; entries can stay forever, they're inert
 # once their block is in the past.
-BLOCK_WEEK_REPEATS = {
-    "A": [
-        {
-            "date": "2026-09-15",
-            "reason": "Travel shifted training days around and weather cancelled "
-            "the S1 track session -- week 7 repeats, block continues one week "
-            "longer than planned.",
-        },
-    ],
-}
+
+## A and B had week repeats due to travel and weather disruptions, but edited out to unlock block C before a permanent timeline logic fix is implemented.
 
 # Per-date slot overrides -- for when a session moves to another day (weather,
 # facility hours). {"YYYY-MM-DD": {"slot": "S3", "reason": "..."}} makes slot S3
