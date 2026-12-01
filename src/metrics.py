@@ -112,7 +112,7 @@ def e1rm_trend(
     daily_log_df: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
     """Best (max) estimated e1RM per session date, for one exercise, sorted by date."""
-    df = add_e1rm_column(strength_full, daily_log_df)
+    df = strength_full if "e1rm" in strength_full else add_e1rm_column(strength_full, daily_log_df)
     df = df[(df["exercise"] == exercise) & df["e1rm"].notna() & df["date"].notna()]
     if df.empty:
         return pd.DataFrame(columns=["date", "e1rm"])
@@ -261,7 +261,7 @@ def volume_load(
 def add_velocity_column(sprint_full: pd.DataFrame) -> pd.DataFrame:
     """Add a 'velocity_mps' column (distance_m / time_s) where both are valid."""
     df = sprint_full.copy()
-    valid = df["distance_m"].notna() & df["time_s"].notna() & (df["time_s"] > 0)
+    valid = (df["distance_m"] > 0) & (df["time_s"] > 0)
     df["velocity_mps"] = (df["distance_m"] / df["time_s"]).where(valid)
     return df
 
@@ -272,7 +272,7 @@ def sprint_pr_board(sprint_full: pd.DataFrame) -> pd.DataFrame:
     the v_sprint_pr view in sprint_tracking_schema.sql. Never compare times
     across timing methods (hand timing runs ~0.2-0.3s fast).
     """
-    df = sprint_full[sprint_full["time_s"].notna() & sprint_full["distance_m"].notna()]
+    df = sprint_full[(sprint_full["time_s"] > 0) & (sprint_full["distance_m"] > 0)]
     if df.empty:
         return pd.DataFrame(
             columns=[
@@ -299,26 +299,21 @@ def sprint_pr_board(sprint_full: pd.DataFrame) -> pd.DataFrame:
 def session_fatigue_dropoff(sprint_full: pd.DataFrame) -> pd.DataFrame:
     """
     Within-session velocity drop-off: (best rep velocity - last rep velocity)
-    / best rep velocity, per session. Flags sessions that likely should have
+    / best rep velocity, per comparable rep group. Flags groups that likely should have
     ended earlier per the program's "stop if speed drops >5%" rule
     (Section 1, principle 1). Only considers timed sprint reps (excludes
     jumps, which have no distance_m/time_s).
     """
     df = add_velocity_column(sprint_full)
     df = df[df["velocity_mps"].notna()]
+    group_cols = ["session_id", "exercise", "distance_m", "timing_method"]
+    group_cols += [col for col in ("start_type", "run_in_m") if col in df]
+    columns = group_cols + ["date", "n_reps", "dropoff_pct", "exceeded_threshold"]
     if df.empty:
-        return pd.DataFrame(
-            columns=[
-                "session_id",
-                "date",
-                "n_reps",
-                "dropoff_pct",
-                "exceeded_threshold",
-            ]
-        )
+        return pd.DataFrame(columns=columns)
 
     rows = []
-    for session_id, group in df.sort_values("rep_no").groupby("session_id"):
+    for keys, group in df.sort_values("rep_no").groupby(group_cols, dropna=False):
         velocities = group["velocity_mps"].to_numpy()
         if len(velocities) < 2:
             continue
@@ -327,16 +322,16 @@ def session_fatigue_dropoff(sprint_full: pd.DataFrame) -> pd.DataFrame:
         dropoff = (best_v - last_v) / best_v if best_v > 0 else np.nan
         rows.append(
             {
-                "session_id": session_id,
+                **dict(zip(group_cols, keys)),
                 "date": group["date"].iloc[0],
                 "n_reps": len(velocities),
                 "dropoff_pct": dropoff,
                 "exceeded_threshold": bool(
-                    dropoff is not np.nan and dropoff > config.SESSION_FATIGUE_DROPOFF
+                    np.isfinite(dropoff) and dropoff > config.SESSION_FATIGUE_DROPOFF
                 ),
             }
         )
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=columns)
 
 
 def _linear_fit_predict(x: np.ndarray, y: np.ndarray, x_target: float) -> dict:
@@ -403,7 +398,8 @@ def predict_time_via_trend(
 
 
 def predict_time_via_intensity(
-    sprint_full: pd.DataFrame, exercise: str, distance_m: float, min_points: int = 5
+    sprint_full: pd.DataFrame, exercise: str, distance_m: float, min_points: int = 5,
+    *, timing_method: Optional[str] = None,
 ) -> dict:
     """
     Alternative "for fun" prediction: regress velocity against logged
@@ -420,6 +416,13 @@ def predict_time_via_intensity(
         & df["velocity_mps"].notna()
         & df["intensity_pct"].notna()
     ]
+    if timing_method is not None:
+        df = df[df["timing_method"] == timing_method]
+    elif df["timing_method"].nunique(dropna=False) > 1:
+        return {
+            "prediction": np.nan, "r_squared": np.nan, "n_points": len(df),
+            "note": "Choose one timing method; mixed-method intensity predictions are not comparable.",
+        }
 
     if len(df) < min_points:
         return {
@@ -559,8 +562,8 @@ def sprint_distance_estimates(kpi_tests_df: pd.DataFrame) -> dict:
     timing_method (config.TIMING_METHOD_PRIORITY breaks ties when more than
     one method has both) -- mixing methods would bake in hand-timing's
     ~0.2-0.3s bias. Returns estimates for config.SPRINT_ESTIMATE_DISTANCES_M:
-    30m/60m come back as "measured" (the calibration inputs themselves,
-    verbatim), distances under 60m as "interpolated" from the fitted curve,
+    30m comes back as "measured", 60m as a combined calibration from two
+    separate tests, distances under 60m as "interpolated" from the fitted curve,
     and distances over 60m (up to config.SPRINT_ESTIMATE_MAX_DISTANCE_M) as
     "extrapolated" with an explicit top-speed decay discount (config.
     SPRINT_ESTIMATE_TOPSPEED_DECAY_PCT) -- the pure model has no fatigue
@@ -621,7 +624,7 @@ def sprint_distance_estimates(kpi_tests_df: pd.DataFrame) -> dict:
         if distance_m == 30.0:
             time_s, basis = t1, "measured"
         elif distance_m == 60.0:
-            time_s, basis = t1 + t2, "measured"
+            time_s, basis = t1 + t2, "combined calibration"
         elif distance_m < 60.0:
             time_s, basis = _time_for_distance(distance_m, v_max, tau), "interpolated"
         else:
@@ -658,7 +661,7 @@ def sprint_distance_estimates(kpi_tests_df: pd.DataFrame) -> dict:
 # --- Training load: session-RPE load, ACWR, monotony/strain -------------
 
 
-def training_load_daily(sessions_df: pd.DataFrame) -> pd.Series:
+def training_load_daily(sessions_df: pd.DataFrame, through=None) -> pd.Series:
     """
     Daily training load using the session-RPE method (session_rpe *
     duration_min, summed across sessions per day). Missing RPE/duration on a
@@ -670,7 +673,8 @@ def training_load_daily(sessions_df: pd.DataFrame) -> pd.Series:
     if df.empty:
         return pd.Series(dtype=float, name="load")
     daily = df.groupby("date")["load"].sum().sort_index()
-    full_range = pd.date_range(daily.index.min(), daily.index.max(), freq="D")
+    end = max(daily.index.max(), pd.Timestamp(through)) if through is not None else daily.index.max()
+    full_range = pd.date_range(daily.index.min(), end, freq="D")
     return daily.reindex(full_range, fill_value=0.0).rename("load")
 
 
@@ -764,7 +768,7 @@ def niggle_gate(
     exist in daily_log (shin_score always does). Returns {"active",
     "flags": {body part: worst score this week}, "missing_columns"}.
     """
-    today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
+    today = pd.Timestamp(today if today is not None else config.today()).normalize()
     week_start = today - pd.Timedelta(days=today.weekday())
     present = [c for c in config.NIGGLE_SCORE_COLUMNS if c in daily_log_df.columns]
     week = daily_log_df[
@@ -912,6 +916,7 @@ def readiness_flags(daily_log_df: pd.DataFrame) -> pd.DataFrame:
 def weekly_adherence(
     sessions_df: pd.DataFrame,
     expected_categories: Optional[Callable[[pd.Timestamp], Optional[set]]] = None,
+    today: Optional[pd.Timestamp] = None,
 ) -> pd.DataFrame:
     """
     For each ISO week, check that each expected weekly-template category
@@ -943,10 +948,12 @@ def weekly_adherence(
     # week -- "W-MON" would span Tuesday-Monday instead), matching the
     # program's Mon-Sun weekly template (sprint_program.md Section 3).
     df["week"] = df["date"].dt.to_period("W-SUN")
-    today = pd.Timestamp.now().normalize()
+    today = pd.Timestamp(today if today is not None else config.today()).normalize()
 
     rows = []
-    for week, group in df.groupby("week"):
+    groups = dict(tuple(df.groupby("week")))
+    for week in pd.period_range(df["week"].min(), today.to_period("W-SUN"), freq="W-SUN"):
+        group = groups.get(week, df.iloc[:0])
         logged_types = set(group["session_type"].dropna())
         expected = expected_categories(week.start_time) if expected_categories else None
         if expected is None:
@@ -963,7 +970,7 @@ def weekly_adherence(
                 "sessions_logged": len(group),
                 "expected_categories": expected,
                 "missing_categories": missing,
-                "week_complete": week.end_time.normalize() <= today,
+                "week_complete": week.end_time.normalize() < today,
             }
         )
     return pd.DataFrame(rows)
@@ -1081,7 +1088,7 @@ def weekly_summary(
     and fine here -- this is a running total, not the completeness check
     weekly_adherence does.
     """
-    today = pd.Timestamp(today or pd.Timestamp.now()).normalize()
+    today = pd.Timestamp(today if today is not None else config.today()).normalize()
     # Monday-Sunday, computed directly rather than via to_period("W-MON") --
     # that pandas alias anchors weeks to *end* on Monday (Tue-Mon), not start
     # on it, which would silently misalign this from the program's Mon-Sun
@@ -1090,7 +1097,7 @@ def weekly_summary(
     week_end = week_start + pd.Timedelta(days=6)
 
     totals = _range_totals(
-        sessions_df, sprint_full, bike_full, strength_full, week_start, week_end
+        sessions_df, sprint_full, bike_full, strength_full, week_start, min(today, week_end)
     )
 
     review_row = (

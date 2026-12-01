@@ -23,16 +23,16 @@ def _table(df: pd.DataFrame, max_rows: int = 15) -> str:
     return df.head(max_rows).to_markdown(index=False)
 
 
-def _recent_cutoff() -> pd.Timestamp:
+def _recent_cutoff(today=None) -> pd.Timestamp:
     """Monday of last week -- filters the recency-scoped alerts below to current + previous week only."""
-    today = pd.Timestamp.now().normalize()
+    today = pd.Timestamp(today if today is not None else config.today()).normalize()
     this_week_start = today - pd.Timedelta(days=today.weekday())
     return this_week_start - pd.Timedelta(days=7)
 
 
 def _section_alerts(ctx: dict) -> str:
     lines = ["## Checks & warnings\n"]
-    cutoff = _recent_cutoff()
+    cutoff = _recent_cutoff(ctx.get("as_of"))
 
     shin = ctx.get("shin_alert", {})
     lines.append(f"- **Shin status:** {shin.get('note', 'no data yet')}")
@@ -45,7 +45,7 @@ def _section_alerts(ctx: dict) -> str:
     elif readiness_today is False:
         lines.append("- **Readiness:** OK, no flag today.")
     else:
-        lines.append("- **Readiness:** no daily_log SLJ data yet.")
+        lines.append("- **Readiness:** no SLJ reading for the selected date; no current readiness assessment.")
 
     volume_df = ctx.get("volume_check_df")
     if volume_df is not None and not volume_df.empty:
@@ -104,7 +104,7 @@ def _section_alerts(ctx: dict) -> str:
         exceeded = fatigue_df[fatigue_df["exceeded_threshold"]]
         if not exceeded.empty:
             lines.append(
-                f"- **Within-session fatigue:** {len(exceeded)} session(s) exceeded the "
+                f"- **Within-session fatigue:** {len(exceeded)} comparable rep group(s) exceeded the "
                 f"{config.SESSION_FATIGUE_DROPOFF:.0%} speed drop-off rule."
             )
         else:
@@ -115,7 +115,11 @@ def _section_alerts(ctx: dict) -> str:
     sleep_df = ctx.get("sleep_df")
     if sleep_df is not None and not sleep_df.empty:
         latest = sleep_df.iloc[-1]
-        if latest["debt_flag"]:
+        if latest["date"].normalize() < pd.Timestamp(ctx.get("as_of", config.today())).normalize():
+            lines.append(
+                f"- **Sleep:** last logged {latest['date'].date()}; no current sleep assessment."
+            )
+        elif latest["debt_flag"]:
             lines.append(
                 f"- **Sleep debt:** accumulated deficit over the last "
                 f"{config.SLEEP_DEBT_WINDOW_DAYS} days is {latest['rolling_debt_h']:.1f}h "
@@ -296,6 +300,7 @@ def generate_report(ctx: dict) -> str:
     header = [
         "# Training log report",
         f"_Generated {ctx['generated_at']:%Y-%m-%d %H:%M}_",
+        f"Analysis as of: **{ctx.get('as_of', ctx['generated_at']):%Y-%m-%d}**",
         f"Current block: **{ctx.get('current_block') or 'unknown'}**",
         "",
     ]

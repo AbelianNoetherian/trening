@@ -1,6 +1,12 @@
 # Local CSV cache -- regenerated automatically from the live Google Sheet on
 # every successful fetch (see src/data.py); nothing here is source of truth.
 data/*.csv
+data/*.sqlite3
+data/*.sqlite3-wal
+data/*.sqlite3-shm
+data/*.json
+.streamlit/secrets.toml
+scratch_*.log
 
 # Generated report/chart output (src/main.py, src/plotting.py)
 output/

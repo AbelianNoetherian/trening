@@ -1,0 +1,28 @@
+{
+  "key": "E",
+  "n_weeks": 1,
+  "deload_weeks": [],
+  "test_weeks": [],
+  "layout": {
+    "slot_names": {"S1": "Monday strength", "S2": "Thursday speed"},
+    "weekday_slots": {"0": "S1", "1": null, "2": null, "3": "S2", "4": null, "5": null, "6": null},
+    "rest_days": {"2": "Rest or easy walking."}
+  },
+  "weeks": {
+    "1": {
+      "theme": "Example only: replace with your actual program",
+      "S1": {
+        "session_types": ["GYM-H"],
+        "items": [
+          ["Squat", {"exercise": "back_squat", "pct": 0.75, "sets_reps": "3x3", "rpe": 7}],
+          ["Notes", "Stop if technique or bar speed deteriorates."]
+        ]
+      },
+      "S2": {
+        "session_types": ["ACC-1"],
+        "items": [["Acceleration", "Choose reps and rest appropriate to your plan."]],
+        "fallback": [["No track", [["Alternative", "Easy bike or rest."]]]]
+      }
+    }
+  }
+}
