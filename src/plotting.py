@@ -702,7 +702,7 @@ def plot_sprint_distance_estimate(result: dict) -> Optional[go.Figure]:
                 symbol="diamond",
                 line=dict(color=SURFACE, width=1),
             ),
-            name="measured",
+            name="calibration (60m is combined)",
         )
     )
     fig.update_layout(

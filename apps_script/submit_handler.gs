@@ -13,6 +13,8 @@
 // ---- Per-form handlers ------------------------------------------------
 
 function onSessionFormSubmit(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const map = responseMap(e.response);
@@ -38,14 +40,19 @@ function onSessionFormSubmit(e) {
       external ? 1 : 0
     ];
 
-    appendToCanonicalTab(ss, 'sessions', row);
+    upsertSession(ss, sessionId, row);
     console.log(`Session logged: ${sessionId}`);
   } catch (err) {
     console.error(`onSessionFormSubmit failed: ${err}`);
+    throw err;
+  } finally {
+    lock.releaseLock();
   }
 }
 
 function onSprintRepFormSubmit(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const map = responseMap(e.response);
@@ -73,10 +80,15 @@ function onSprintRepFormSubmit(e) {
     console.log(`Sprint rep logged: ${sessionId} rep ${map['Rep no.']}`);
   } catch (err) {
     console.error(`onSprintRepFormSubmit failed: ${err}`);
+    throw err;
+  } finally {
+    lock.releaseLock();
   }
 }
 
 function onStrengthSetFormSubmit(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const map = responseMap(e.response);
@@ -99,10 +111,15 @@ function onStrengthSetFormSubmit(e) {
     console.log(`Strength set logged: ${sessionId} ${map['Exercise']} set ${map['Set no.']}`);
   } catch (err) {
     console.error(`onStrengthSetFormSubmit failed: ${err}`);
+    throw err;
+  } finally {
+    lock.releaseLock();
   }
 }
 
 function onBikeSessionFormSubmit(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const map = responseMap(e.response);
@@ -125,6 +142,9 @@ function onBikeSessionFormSubmit(e) {
     console.log(`Bike session logged: ${sessionId}`);
   } catch (err) {
     console.error(`onBikeSessionFormSubmit failed: ${err}`);
+    throw err;
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -154,6 +174,7 @@ function onDailyLogFormSubmit(e) {
     console.log(`Daily log logged: ${date}`);
   } catch (err) {
     console.error(`onDailyLogFormSubmit failed: ${err}`);
+    throw err;
   }
 }
 
@@ -176,6 +197,7 @@ function onKpiTestFormSubmit(e) {
     console.log(`KPI test logged: ${date} ${map['Test']}`);
   } catch (err) {
     console.error(`onKpiTestFormSubmit failed: ${err}`);
+    throw err;
   }
 }
 
@@ -195,6 +217,7 @@ function onWeeklyReviewFormSubmit(e) {
     console.log(`Weekly review logged: ${weekStart}`);
   } catch (err) {
     console.error(`onWeeklyReviewFormSubmit failed: ${err}`);
+    throw err;
   }
 }
 
@@ -232,6 +255,35 @@ function appendToCanonicalTab(ss, tabName, row) {
   const sheet = ss.getSheetByName(tabName);
   if (!sheet) {
     throw new Error(`Canonical tab "${tabName}" not found - check the tab name matches exactly.`);
+  }
+  sheet.appendRow(row);
+}
+
+/**
+ * Fill a placeholder rather than adding a second parent with the same ID.
+ * A completed session is never silently overwritten on a duplicate submit.
+ * Callers hold the script lock across this operation.
+ */
+function upsertSession(ss, sessionId, row) {
+  const sheet = ss.getSheetByName('sessions');
+  if (!sheet) {
+    throw new Error('Canonical tab "sessions" not found.');
+  }
+  const count = sheet.getLastRow() - 1;
+  if (count > 0) {
+    const rows = sheet.getRange(2, 1, count, 15).getValues();
+    const matches = rows.map((existing, i) => ({ existing, i }))
+      .filter(({ existing }) => existing[0] === sessionId);
+    if (matches.length > 1) {
+      throw new Error(`Multiple sessions already exist for ${sessionId}; resolve them in the Sheet.`);
+    }
+    if (matches.length === 1) {
+      if (!String(matches[0].existing[13]).includes('AUTO-STUB')) {
+        throw new Error(`Session ${sessionId} already exists; edit it in the Sheet instead.`);
+      }
+      sheet.getRange(matches[0].i + 2, 1, 1, row.length).setValues([row]);
+      return;
+    }
   }
   sheet.appendRow(row);
 }

@@ -63,7 +63,7 @@ const STRENGTH_EXERCISES = [
   'trap_bar_deadlift', 'back_squat', 'front_squat', 'box_squat', 'rfe_split_squat',
   'hip_thrust', 'rdl', 'nordic_curl', 'back_extension_sl', 'weighted_stepup',
   'calf_raise', 'soleus_iso_hold', 'tibialis_raise',
-  'bench_press', 'weighted_pullup', 'strict_press', 'row',
+  'bench_press', 'weighted_pullup', 'strict_press', 'btn_push_press', 'row',
   'pallof_press', 'side_plank_row', 'copenhagen_plank', 'suitcase_carry', 'overhead_carry',
   'cable_chop', 'dead_bug', 'ab_wheel',
   'rotational_mb_throw', 'overhead_mb_throw', 'scoop_toss', 'trap_bar_jump_squat', 'jump_squat'
@@ -109,6 +109,7 @@ function installTrigger(form, handlerFunctionName) {
     console.log(`Trigger installed: ${handlerFunctionName} -> ${form.getTitle()}`);
   } catch (err) {
     console.error(`Failed to install trigger for ${form.getTitle()}: ${err}`);
+    throw err;
   }
 }
 
@@ -297,6 +298,9 @@ function createDailyLogForm(ss) {
   addDropdown(form, 'Shin score', SHIN_SCORES, false);
   addNumberQuestion(form, 'SLJ best (m)');
   addNumberQuestion(form, 'Sleep (h)');
+  addNumberQuestion(form, 'rhr');
+  addNumberBetweenQuestion(form, 'sleep_score', 0, 100);
+  addNumberQuestion(form, 'hrv');
   addNumberQuestion(form, 'Bodyweight (kg)');
   addDropdown(form, 'Health status', HEALTH_STATUS_VALUES, false);
   addNotesQuestion(form);

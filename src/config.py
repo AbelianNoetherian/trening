@@ -10,13 +10,26 @@ Edit this file when: the Sheet URLs change, new session-type codes are
 added to the program, or block date ranges need updating.
 """
 
+import os
 from pathlib import Path
 
 # Project root (this file lives in src/) -- CSV caches and generated outputs
 # live under it, alongside src/, docs/, etc.
 BASE_DIR = Path(__file__).resolve().parent.parent
-OUTPUT_DIR = BASE_DIR / "output"
-DATA_DIR = BASE_DIR / "data"
+OUTPUT_DIR = Path(os.environ.get("TRENING_OUTPUT_DIR", BASE_DIR / "output"))
+DATA_DIR = Path(os.environ.get("TRENING_DATA_DIR", BASE_DIR / "data"))
+PLAN_DIR = Path(os.environ.get("TRENING_PLAN_DIR", BASE_DIR / "plans"))
+JOURNAL_PATH = DATA_DIR / "journal.sqlite3"
+DATA_CACHE_TTL_SECONDS = 5 * 60
+APP_TIMEZONE = os.environ.get("TRENING_TIMEZONE", "Europe/Oslo")
+
+
+def today():
+    """Athlete-local date, independent of the server's timezone."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo(APP_TIMEZONE)).date()
 
 # Google Sheet "publish to web" CSV export URLs, one per tab (see docs/url_list.md).
 # The Sheet is the source of truth for logging; these CSVs are a local
