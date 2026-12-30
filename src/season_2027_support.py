@@ -80,6 +80,8 @@ FOOTWEAR = (
     "Shoes are listed per run. Warm-up and drills in Evo SL; change after the last fast rep. Go one "
     "step softer (SP4 -> training spikes -> Streakfly -> Evo SL) when the shins or calves feel off, "
     "never one step harder. No training spikes yet: Streakfly, or SP4 for at most half the fast reps. "
+    "New spikes: only 2-3 fast reps in each of the first two sessions. First two weeks outdoors: Evo SL "
+    "or Streakfly once a week on the home track. "
     "Log the shoe used for the fastest reps and note any change."
 )
 SP4_PRACTICE = "Shoe practice: run the last fast rep in SP4 if the shins are at 0, so they are not new on race day."
