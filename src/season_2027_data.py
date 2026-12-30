@@ -33,6 +33,7 @@ class Rep:
     metres: int
     pct: int = 100
     flat: bool = True
+    shoe: str = ""  # overrides shoe_for()
 
     @property
     def fast_m(self) -> int:
@@ -61,7 +62,7 @@ def hills(n: int) -> Rep:
 
 
 def sled(n: int) -> Rep:
-    return Rep(f"Sled sprints {n}x20 m", n, 20, flat=False)
+    return Rep(f"Sled sprints {n}x20 m, 26-37 kg with the sled", n, 20, flat=False, shoe=sup.TRAINING_SPIKE)
 
 
 def race(metres: int, warmup: tuple = ()) -> tuple:
@@ -88,6 +89,17 @@ class Week:
         return flag in self.flags
 
 
+def shoe_for(rep: Rep, race_day: bool = False) -> str:
+    """Race spikes for tests and races, training spikes for fast flat reps, softer shoes below that."""
+    if race_day and rep.fast_m:
+        return sup.RACE_SPIKE
+    if rep.shoe:
+        return rep.shoe
+    if rep.fast_m:
+        return sup.TRAINING_SPIKE
+    return sup.EVO if rep.pct <= 80 else sup.STREAK
+
+
 def fast_metres(week: Week) -> int:
     return sum(rep.fast_m for rep in (*week.tue, *week.thu, *week.weekend))
 
@@ -106,8 +118,9 @@ STAGES = {
     2: (run(6, 50, 75),),
     3: (run(5, 50, 80), _starts(4, 80, "Standing")),
     4: (run(5, 50, 85), _starts(4, 85, "Three-point")),
-    5: (run(4, 40, 90), _starts(3, 85, "Three-point")),
-    6: (Rep("Flying 20 m x3 @ 95% (30 m run-in), 6-8 min rest", 3, 50, 95),),
+    5: (Rep("4x40 m @ 90%, 8-12 min rest", 4, 40, 90, shoe=sup.STREAK), _starts(3, 85, "Three-point")),
+    6: (Rep("Flying 20 m x3 @ 95% (30 m run-in), 6-8 min rest", 3, 50, 95,
+           shoe="Streakfly; training spikes for the last one if the shins are at 0"),),
     7: (fly(3),),
 }
 
@@ -219,16 +232,16 @@ _SHIN_GATE = (
     "Not ready? Repeat this week in the planner."
 )
 _STAGE_RULE = (
-    "Straight only, trainers until stage 6. Move up only with no pain during, that evening or the "
+    "Straight only. Move up only with no pain during, that evening or the "
     "next morning. Before 90%, both legs should feel the same in a slow single-leg RDL."
 )
 
 
-def _reps(reps: tuple) -> list:
-    return [(f"Run {i}", rep.label) for i, rep in enumerate(reps, 1)]
+def _reps(reps: tuple, race_day: bool = False) -> list:
+    return [(f"Run {i}", f"{rep.label}. Shoes: {shoe_for(rep, race_day)}.") for i, rep in enumerate(reps, 1)]
 
 
-def _running_items(phase: str, number: int, week: Week, reps: tuple) -> list:
+def _running_items(phase: str, number: int, week: Week, reps: tuple, testing: bool = False) -> list:
     metres = sum(rep.fast_m for rep in reps)
     budget = f"{metres} m in this session; {week.cap} m is the cap for the week." if week.cap else "None this week."
     items = [("Warm-up", sup.WARMUP)]
@@ -236,8 +249,9 @@ def _running_items(phase: str, number: int, week: Week, reps: tuple) -> list:
         items.append(("Return rule", _STAGE_RULE))
         if number <= 2:
             items.insert(0, ("Before you start", _SHIN_GATE))
-    items += _reps(reps)
+    items += _reps(reps, testing)
     items += [
+        ("Footwear", sup.FOOTWEAR),
         ("Fast metres", budget),
         ("Stop rules", sup.STOP_RULES),
         ("Shins", sup.SHIN_RULES),
@@ -263,7 +277,7 @@ def _tuesday(phase: str, number: int, week: Week) -> dict:
         return {"session_types": ["GYM-H"], "items": [("Strength", text)]}
     # A test week without Thursday running (the December photocell test) tests on Tuesday.
     testing = week.has("test") and not week.thu
-    items = _running_items(phase, number, week, week.tue)
+    items = _running_items(phase, number, week, week.tue, testing)
     if testing:
         items.insert(0, ("Test day", _TEST + " Ask for photocells and an electronic start."))
     items.append(("Lower leg + trunk", sup.TRUNK_SHORT))
@@ -276,7 +290,9 @@ def _thursday(phase: str, number: int, week: Week) -> dict:
     if not week.thu:
         return _rest_session("Rest, or a 10-minute warm-up routine if a race is close.")
     testing = week.has("test")
-    items = _running_items(phase, number, week, week.thu)
+    items = _running_items(phase, number, week, week.thu, testing)
+    if phase in ("P3", "P4", "P6") and not (testing or week.has("easy")):
+        items.append(("SP4", sup.SP4_PRACTICE))
     if testing:
         items.insert(0, ("Test day", _TEST))
     if not week.weekend:
@@ -293,10 +309,16 @@ def _race_day(week: Week) -> dict:
         "session_types": ["TEST"],
         "items": [
             ("Race day", "Use a registered meet if you can. No heavy legs or calves in the 5 days before."),
-            *_reps(week.weekend),
+            *_reps(week.weekend, race_day=True),
             ("Logging", "Log the time in kpi_tests or sprint_reps with the timing method and wind."),
         ],
     }
+
+
+def _sled(support: sup.Support, week: Week) -> str:
+    if any("Sled" in rep.label for rep in week.tue):
+        return "Skip it: this week's sled work is on Tuesday."
+    return support.sled + (" Half the reps this week." if week.has("easy") else "")
 
 
 def _sunday(phase: str, number: int, week: Week) -> dict:
@@ -306,17 +328,19 @@ def _sunday(phase: str, number: int, week: Week) -> dict:
     easy = week.has("easy")
     lift = [
         sup.heavy_lift(support, number, easy),
+        *sup.hip_thrust(support.hip_thrust, easy),
         sup.soleus(support, easy),
         ("Hip flexion", support.hip_flexion),
         ("Upper body", support.upper),
     ]
     power = [
-        ("Drills, sled, med ball", "With the group. Sled 10-20 m only once the hamstring allows it."),
-        ("Jumps", support.jumps + (" Half of it this week." if easy else "")),
+        ("Drills, med ball", "With the group, in Evo SL."),
+        ("Sled, in training spikes", _sled(support, week)),
+        ("Jumps, in Evo SL", support.jumps + (" Half of it this week." if easy else "")),
         ("Hamstring rule", "No heavy or long-range hamstring work today: Tuesday's running is 48 h away."),
     ]
     has_jumps = support.jumps != sup.NO_JUMPS
-    off_day = [*([("Jumps", "3 sets of the jumps above, no sled.")] if has_jumps else []), *lift]
+    off_day = [*([("Jumps", "3 sets of the jumps above. Gym sled pushes 4x15 m can replace them.")] if has_jumps else []), *lift]
     return {
         "session_types": ["GYM-E", "GYM-H"],
         "items": [*power, *lift],
@@ -324,10 +348,13 @@ def _sunday(phase: str, number: int, week: Week) -> dict:
     }
 
 
-def _home(number: int, week: Week) -> dict:
+def _home(phase: str, number: int, week: Week) -> dict:
     if week.weekend:
         return _rest_session("Day before a race: rest, or a 10-minute warm-up routine. No calf or trunk work.")
     items = [("Trunk", sup.TRUNK_HOME), *sup.LOWER_LEG_CIRCUIT, ("Hip flexor", "Band march holds 2x20 s/leg.")]
+    if not week.has("taper"):
+        first = phase == "P1" and number <= 2
+        items.insert(1, ("Side-stepping lunges", sup.LATERAL_LUNGE_START if first else sup.LATERAL_LUNGE))
     if week.has("easy") or week.has("taper"):
         items.insert(0, ("Dose", "One set of each this week."))
     if week.has("test"):
@@ -337,9 +364,10 @@ def _home(number: int, week: Week) -> dict:
 
 def _extra_gym(number: int, week: Week) -> dict:
     exercise = "trap_bar_deadlift" if number % 2 else "back_squat"  # the lift Sunday doesn't use
-    sets = 2 if week.has("easy") else 4
+    sets = 2 if week.has("easy") else 3
     items = [
         ("Second heavy lift", PctLift(exercise, 0.77, f"{sets}x5", "7-8")),
+        *sup.hip_thrust(sup.P5_THRUST, week.has("easy")),
         ("Single-leg standing calf raise", f"{2 if week.has('easy') else 3}x6-8/leg, heavy (calf_raise)."),
         ("Upper body", "Bench or press 2 sets, pull-up or row 2 sets."),
         ("Hamstrings", "Light only. The main dose is Thursday."),
@@ -360,7 +388,7 @@ def _build_week(phase: str, number: int, week: Week) -> dict:
         "S1": _tuesday(phase, number, week),
         "S2": _thursday(phase, number, week),
         "S3": _sunday(phase, number, week),
-        "S4": _home(number, week),
+        "S4": _home(phase, number, week),
     }
     if phase == "P5":
         sessions["S5"] = _extra_gym(number, week)

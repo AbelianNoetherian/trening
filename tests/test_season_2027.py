@@ -100,3 +100,30 @@ def test_no_heavy_leg_or_calf_work_in_race_weeks():
             if week.weekend:
                 labels = [label for slot in ("S2", "S3", "S4") for label, _ in block.weeks[n][slot]["items"]]
                 assert not any("Heavy" in label or "Hamstrings" in label or "heel raise" in label for label in labels)
+
+
+def _items(block, n, slot) -> dict:
+    return dict(block.weeks[n].get(slot, {}).get("items", []))
+
+
+def test_hip_thrusts_once_a_week_except_race_taper_and_reset_weeks():
+    for block in season.SEASON_2027:
+        for n, week in enumerate(season.RUNNING[block.key], 1):
+            count = sum("Barbell hip thrust" in _items(block, n, slot) for slot in ("S3", "S5"))
+            off = bool(week.weekend) or week.has("taper") or week.has("rest")
+            assert count == (0 if off else 1), (block.key, n)
+
+
+def test_race_spikes_only_for_tests_and_races():
+    for block in season.SEASON_2027:
+        for n in block.weeks:
+            for slot in ("S1", "S2", "S3"):
+                runs = [d for label, d in _items(block, n, slot).items() if label.startswith("Run ")]
+                is_test = "TEST" in block.weeks[n][slot]["session_types"]
+                assert all(("Shoes: SP4" in d) == is_test for d in runs), (block.key, n, slot)
+
+
+def test_no_sled_before_february_or_in_the_taper():
+    p1, p6 = season.SEASON_2027[0], season.SEASON_2027[-1]
+    assert all("None" in _items(p1, n, "S3")["Sled, in training spikes"] for n in range(1, 5))
+    assert "None" in _items(p6, 5, "S3")["Sled, in training spikes"]
