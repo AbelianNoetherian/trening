@@ -9,10 +9,11 @@ import config
 from block_a_data import BLOCK_A
 from block_b_data import BLOCK_B
 from block_c_data import BLOCK_C
-from block_d_data import BLOCK_D
 from block_plan import BlockPlan, Layout, PctLift
+from season_2027_data import SEASON_2027
 
-BUILTIN_BLOCKS = (BLOCK_A, BLOCK_B, BLOCK_C, BLOCK_D)
+# Block D (block_d_data.py) was never started: the 2027 season replaces it.
+BUILTIN_BLOCKS = (BLOCK_A, BLOCK_B, BLOCK_C, *SEASON_2027)
 
 
 def _detail(value):

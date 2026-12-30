@@ -84,6 +84,8 @@ class BlockPlan:
     _resolve_detail. `layout` applies from week 1; `layout_from_week`
     ({week: Layout}) switches layout from that week on. `deload_weeks` and
     `test_weeks` accept a single int or any collection of week numbers.
+    `start_date` pins an unlogged block to that date's Monday instead of
+    chaining it off the block before it (a new season with a set start).
     """
 
     key: str
@@ -93,6 +95,7 @@ class BlockPlan:
     deload_weeks: int | set | frozenset = frozenset()
     test_weeks: int | set | frozenset = frozenset()
     layout_from_week: dict = field(default_factory=dict)
+    start_date: Optional[str] = None
 
     def __post_init__(self):
         for name in ("deload_weeks", "test_weeks"):
@@ -272,6 +275,8 @@ def _block_anchors(sessions_df: pd.DataFrame, registry: dict) -> list:
     unrecorded overrun still pushes the next block back). Only the first block
     in the chain ever uses its config.BLOCK_CALENDAR fallback_start -- fixed
     calendar dates for later blocks would ignore every delay before them.
+    The exception is a block with its own BlockPlan.start_date, which holds
+    until that block has logged sessions; the blocks after it chain as usual.
     """
     anchors = []
     prev_end = None
@@ -279,6 +284,8 @@ def _block_anchors(sessions_df: pd.DataFrame, registry: dict) -> list:
         logged = sessions_df.loc[sessions_df["block"] == key, "date"].dropna()
         if not logged.empty:
             anchor = _monday_of(logged.min())
+        elif block.start_date is not None:
+            anchor = _monday_of(block.start_date)
         elif prev_end is not None:
             anchor = prev_end
         elif fallback_start is not None:
