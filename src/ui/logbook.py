@@ -42,7 +42,7 @@ def _session_form(tables, ctx, writable):
             surface = st.selectbox("Surface", ["", "track", "grass", "hill", "indoor", "gym", "bike", "road", "asphalt", "other"])
             duration = _number("Duration (min)", high=1440.0)
         with columns[1]:
-            footwear = st.selectbox("Footwear", ["", "trainers", "dragonfly2", "sprint_spike", "barefoot", "none"])
+            footwear = st.selectbox("Footwear", ["", "trainers", "Streakfly 2", "dragonfly2", "training_spike", "sprint_spike", "barefoot", "none"])
             rpe = _number("Session RPE", low=1.0, high=10.0)
         with columns[2]:
             execution = _number("Execution score (0-3)", high=3.0)

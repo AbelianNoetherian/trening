@@ -1,3 +1,19 @@
+# 2027 season
+
+- Added six phases, P1-P6, from 4 January to 19 December 2027. They take over from Block C on
+  4 January and replace Block D, which is no longer registered (its file and tests remain).
+- `BlockPlan.start_date` pins a block that has no logged sessions yet to a set week. Later blocks
+  still chain from it, so repeating a week moves the rest of the season.
+- Running is stored as reps. Tests check each week's fast metres against its cap, the 300 m session
+  limit and the 25% weekly increase limit.
+- The calf block is now progressive: heavy straight-knee pushes, heavy soleus raises and a circuit.
+- Direct glute work (barbell hip thrust), side-stepping lunges, sled weights per phase and a shoe for
+  every run. Tests and races use the SP4, fast training reps the training spikes.
+- **Manual steps for the live forms and Sheet:** add blocks `P1`-`P6` to the Session form, add
+  `calf_iso_push`, `soleus_raise`, `cable_hip_flexion` and `lateral_lunge` to the Strength form where
+  missing, and the same names to the `exercises` tab. Add `Streakfly 2` and `training_spike` to
+  Footwear in the Session form (`trainers` = Evo SL, `sprint_spike` = SP4). Do not rerun `createAllForms()`.
+
 # Version 1 to version 2
 
 ## Status

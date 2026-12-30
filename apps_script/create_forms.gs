@@ -34,10 +34,11 @@ const SESSION_TYPES = [
 // Coach-run group session types: logged with sessions.external = 1 automatically.
 const GROUP_SESSION_TYPES = ['GRP-SS'];
 
-const BLOCKS = ['INTRO', 'A', 'B', 'C', 'D', 'E', 'A2', 'B2', 'C2', 'OTHER'];
+const BLOCKS = ['INTRO', 'A', 'B', 'C', 'D', 'E', 'A2', 'B2', 'C2',
+  'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'OTHER'];
 const HEALTH_STATUS_VALUES = ['none', 'sickness', 'injury'];
 const SURFACES = ['track', 'grass', 'hill', 'indoor', 'gym', 'bike', 'road', 'asphalt', 'other'];
-const FOOTWEAR = ['trainers', 'dragonfly2', 'sprint_spike', 'barefoot', 'none'];
+const FOOTWEAR = ['trainers', 'Streakfly 2', 'dragonfly2', 'training_spike', 'sprint_spike', 'barefoot', 'none'];
 const SHIN_SCORES = ['0', '1', '2', '3'];
 const RPE_SCALE = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 const TIMING_METHODS = ['photocell', 'video240', 'video60', 'hand', 'none'];
@@ -62,7 +63,7 @@ const JUMP_EXERCISES = [
 const STRENGTH_EXERCISES = [
   'trap_bar_deadlift', 'back_squat', 'front_squat', 'box_squat', 'rfe_split_squat',
   'hip_thrust', 'rdl', 'nordic_curl', 'back_extension_sl', 'weighted_stepup',
-  'calf_raise', 'soleus_iso_hold', 'tibialis_raise',
+  'calf_raise', 'soleus_iso_hold', 'tibialis_raise', 'calf_iso_push', 'soleus_raise', 'cable_hip_flexion', 'lateral_lunge',
   'bench_press', 'weighted_pullup', 'strict_press', 'btn_push_press', 'row',
   'pallof_press', 'side_plank_row', 'copenhagen_plank', 'suitcase_carry', 'overhead_carry',
   'cable_chop', 'dead_bug', 'ab_wheel',
